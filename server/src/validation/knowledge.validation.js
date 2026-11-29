@@ -175,3 +175,13 @@ export const myKnowledgeQuerySchema = paginationQuerySchema.extend({
 });
 
 export const reviewQueueQuerySchema = paginationQuerySchema;
+
+
+/**
+ * Public related-Knowledge query contract (Issue #237 / ADR-0011).
+ * The service applies the authoritative bound again so direct callers cannot
+ * bypass the API limit.
+ */
+export const relatedKnowledgeQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(20).optional().default(5),
+});

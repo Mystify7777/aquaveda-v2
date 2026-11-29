@@ -5,7 +5,9 @@ import { Knowledge } from "../src/models/Knowledge.js";
 import {
   buildApprovedKnowledgeFilter,
   buildApprovedKnowledgeSort,
+  buildRelatedKnowledgePipeline,
 } from "../src/services/knowledge.service.js";
+import { getActiveCategories, getActiveTopics } from "../src/domain/knowledge-taxonomy.js";
 
 const PAGE_SIZE = 20;
 const QUERY_FIXTURE = Object.freeze({
@@ -46,6 +48,25 @@ function summarizePlan(plan) {
     indexes: [...indexes],
     blockingSortStages: [...blockingSortStages],
     hasCollectionScan: stages.includes("COLLSCAN"),
+  };
+}
+
+async function measureRelated(source) {
+  const pipeline = buildRelatedKnowledgePipeline(source, PAGE_SIZE);
+  const startedAt = performance.now();
+  const explanation = await Knowledge.aggregate(pipeline).explain("executionStats");
+  const elapsedMs = performance.now() - startedAt;
+  const stats = explanation.executionStats;
+
+  return {
+    name: "related-knowledge",
+    sourceId: String(source._id),
+    query: { pipeline, limit: PAGE_SIZE },
+    elapsedMs: Number(elapsedMs.toFixed(3)),
+    nReturned: stats.nReturned,
+    totalKeysExamined: stats.totalKeysExamined,
+    totalDocsExamined: stats.totalDocsExamined,
+    winningPlan: summarizePlan(explanation.queryPlanner?.winningPlan),
   };
 }
 
@@ -100,11 +121,24 @@ try {
     results.push(await measure(scenario.name, scenario.options));
   }
 
+  const activeCategories = getActiveCategories().map(({ slug }) => slug);
+  const activeTopics = getActiveTopics().map(({ slug }) => slug);
+  const relatedSource = await Knowledge.findOne({
+    status: "approved",
+    $or: [
+      { category: { $in: activeCategories } },
+      { topics: { $in: activeTopics } },
+    ],
+  }).select("_id category topics regionKey").lean();
+
+  const related = relatedSource ? await measureRelated(relatedSource) : null;
+
   console.log(JSON.stringify({
     measuredAt: new Date().toISOString(),
     dataset: { totalKnowledge, approvedKnowledge },
     pageSize: PAGE_SIZE,
     results,
+    related,
     interpretation: {
       approvedOnly: results.every((result) => result.query.filter.status === "approved"),
       sharedProductionFilterBuilder: true,
