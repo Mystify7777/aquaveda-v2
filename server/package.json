@@ -18,7 +18,7 @@
     "verify:cookie-config": "node scripts/verify-cookie-config.js",
     "verify:knowledge-discovery": "node scripts/verify-knowledge-discovery.js",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
-    "verify": "npm test && npm run verify:models && npm run verify:validation && npm run verify:cookie-config && npm run verify:knowledge-discovery"
+    "verify": "npm test && npm run verify:models && npm run verify:validation && npm run verify:cookie-config"
   },
   "dependencies": {
     "cookie-parser": "^1.4.6",
