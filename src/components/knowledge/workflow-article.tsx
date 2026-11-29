@@ -107,7 +107,15 @@ export function WorkflowArticle({ knowledgeId }: { knowledgeId: string }) {
       {article.status === "rejected" && isAuthor && (
         <KnowledgeReviseForm
           knowledgeId={article._id}
-          initial={{ title: article.title, body: article.body }}
+          initial={{
+            title: article.title,
+            body: article.body,
+            category: article.category?.slug ?? "",
+            topics: article.topics.map((topic) => topic.slug),
+            region: article.region,
+          }}
+          existingCategory={article.category}
+          existingTopics={article.topics}
           onRevised={reload}
         />
       )}
