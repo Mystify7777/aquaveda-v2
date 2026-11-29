@@ -8,6 +8,11 @@ import type { KnowledgeArticle, KnowledgeTaxonomyMetadata } from "@/lib/api/type
 
 const mockGetKnowledgeList = vi.fn();
 const mockGetKnowledgeTaxonomyMetadata = vi.fn();
+const mockRouterPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockRouterPush }),
+}));
 const validTaxonomy: KnowledgeTaxonomyMetadata = {
   categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
   topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
