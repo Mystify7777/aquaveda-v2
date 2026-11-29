@@ -8,6 +8,11 @@ import type { KnowledgeArticle, KnowledgeTaxonomyMetadata } from "@/lib/api/type
 
 const mockGetKnowledgeList = vi.fn();
 const mockGetKnowledgeTaxonomyMetadata = vi.fn();
+const mockRouterPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockRouterPush }),
+}));
 const validTaxonomy: KnowledgeTaxonomyMetadata = {
   categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
   topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
@@ -52,15 +57,21 @@ describe("/learn", () => {
     expect(screen.getByRole("link", { name: "Article 2" })).toHaveAttribute("href", "/learn/k2");
     expect(screen.getAllByText(/By Asha/)).toHaveLength(2);
     expect(screen.getAllByText("Mar 5, 2026")).toHaveLength(2);
-    // No lifecycle/review controls on the public list.
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Discovery controls are present; no lifecycle/review controls are exposed.
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approve|reject|review/i })).not.toBeInTheDocument();
   });
 
-  it("validates category and topic against taxonomy metadata only when those filters are present", async () => {
+  it("loads taxonomy metadata for the discovery controls and validates active filters", async () => {
     mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
 
     await renderPage();
-    expect(mockGetKnowledgeTaxonomyMetadata).not.toHaveBeenCalled();
+    expect(mockGetKnowledgeTaxonomyMetadata).toHaveBeenCalledTimes(1);
+    expect(mockGetKnowledgeList).toHaveBeenCalledWith({ page: 1, limit: 20 });
+
+    mockGetKnowledgeTaxonomyMetadata.mockClear();
+    mockGetKnowledgeList.mockClear();
 
     await renderPage({ category: "water_conservation", topic: ["water_reuse"] });
     expect(mockGetKnowledgeTaxonomyMetadata).toHaveBeenCalledTimes(1);
