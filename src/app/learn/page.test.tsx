@@ -57,8 +57,10 @@ describe("/learn", () => {
     expect(screen.getByRole("link", { name: "Article 2" })).toHaveAttribute("href", "/learn/k2");
     expect(screen.getAllByText(/By Asha/)).toHaveLength(2);
     expect(screen.getAllByText("Mar 5, 2026")).toHaveLength(2);
-    // No lifecycle/review controls on the public list.
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Discovery controls are present; no lifecycle/review controls are exposed.
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /approve|reject|review/i })).not.toBeInTheDocument();
   });
 
   it("loads taxonomy metadata for the discovery controls and validates active filters", async () => {
