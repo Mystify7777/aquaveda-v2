@@ -15,12 +15,14 @@ interface LearnFilterControlsProps {
   metadata: KnowledgeTaxonomyMetadata;
   state: LearnQueryState;
   resultCount: number;
+  children: React.ReactNode;
 }
 
 export function LearnFilterControls({
   metadata,
   state,
   resultCount,
+  children,
 }: LearnFilterControlsProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const pathname = usePathname();
@@ -175,6 +177,19 @@ export function LearnFilterControls({
           </Button>
         </div>
       ) : null}
+
+      <div className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start">
+        <aside className="hidden md:block md:sticky md:top-4" aria-label="Learn filters">
+          <FilterPanel
+            metadata={metadata}
+            filters={filters}
+            onCategoryChange={(value) => setSingle("category", value)}
+            onTopicToggle={(value) => toggleRepeated("topic", value)}
+            onRegionToggle={(value) => toggleRepeated("region", value)}
+          />
+        </aside>
+        <div className="min-w-0">{children}</div>
+      </div>
 
       {mobileOpen ? (
         <div
