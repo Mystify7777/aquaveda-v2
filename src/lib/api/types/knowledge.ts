@@ -68,6 +68,9 @@ export interface KnowledgeTaxonomyMetadata {
 export interface CreateKnowledgePayload {
   title: string;
   body: string;
+  category: string;
+  topics: string[];
+  region?: string;
 }
 
 /**
@@ -125,6 +128,8 @@ export interface WorkflowReviewEntry {
 /** Full article from GET /api/v1/knowledge/:id/workflow. */
 export interface WorkflowKnowledge extends WorkflowKnowledgeSummary {
   body: string;
+  category?: KnowledgeTaxonomyRef;
+  topics: KnowledgeTaxonomyRef[];
   reviewHistory: WorkflowReviewEntry[];
 }
 
