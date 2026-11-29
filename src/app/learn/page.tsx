@@ -49,7 +49,7 @@ export default async function LearnPage({
   const parsed = parseLearnQuery(raw);
 
   let invalid = [...parsed.invalid];
-  let metadata;
+  let metadata: Awaited<ReturnType<typeof getKnowledgeTaxonomyMetadata>>;
 
   try {
     metadata = await getKnowledgeTaxonomyMetadata();
