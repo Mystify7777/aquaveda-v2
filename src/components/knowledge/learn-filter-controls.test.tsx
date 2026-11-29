@@ -1,17 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { LearnFilterControls } from "@/components/knowledge/learn-filter-controls";
 import type { KnowledgeTaxonomyMetadata } from "@/lib/api/types/knowledge";
 import type { LearnQueryState } from "@/lib/knowledge/discovery";
 
 const mockPush = vi.fn();
-let currentSearch = "";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/learn",
   useRouter: () => ({ push: mockPush }),
-  useSearchParams: () => new URLSearchParams(currentSearch),
 }));
 
 const metadata: KnowledgeTaxonomyMetadata = {
@@ -44,7 +41,7 @@ const state: LearnQueryState = {
 };
 
 function renderControls(overrides: Partial<LearnQueryState> = {}) {
-  render(
+  return render(
     <LearnFilterControls
       metadata={metadata}
       state={{ ...state, ...overrides }}
@@ -57,7 +54,6 @@ function renderControls(overrides: Partial<LearnQueryState> = {}) {
 
 describe("LearnFilterControls", () => {
   beforeEach(() => {
-    currentSearch = "";
     mockPush.mockReset();
   });
 
@@ -76,41 +72,73 @@ describe("LearnFilterControls", () => {
     expect(screen.getByRole("group", { name: "Category" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Topic / Tag" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Region" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Water Conservation")).toBeInTheDocument();
-    expect(screen.getByLabelText("Rainwater Harvesting")).toBeInTheDocument();
-    expect(screen.getByLabelText("Bihar")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Water Conservation")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Rainwater Harvesting")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Bihar")).toHaveLength(1);
   });
 
-  it("updates a single category in the URL and clears pagination", () => {
-    currentSearch = "q=water&page=3&topic=water_reuse";
-    renderControls();
+  it("updates a single category in the URL, preserves other facets and limit, and resets page", () => {
+    renderControls({
+      filters: {
+        q: "water",
+        topic: ["water_reuse"],
+        region: ["bihar"],
+      },
+      page: 3,
+      limit: 40,
+    });
 
-    fireEvent.click(screen.getByLabelText("Water Conservation"));
+    fireEvent.click(screen.getAllByLabelText("Water Conservation")[0]);
 
     expect(mockPush).toHaveBeenCalledWith(
-      "/learn?q=water&category=water_conservation&topic=water_reuse",
+      "/learn?q=water&category=water_conservation&topic=water_reuse&region=bihar&limit=40",
     );
   });
 
   it("adds and removes repeated Topic values without duplicating state", () => {
-    currentSearch = "topic=water_reuse&page=2";
     renderControls({
       filters: { topic: ["water_reuse"] },
       page: 2,
     });
 
-    fireEvent.click(screen.getByLabelText("Rainwater Harvesting"));
+    fireEvent.click(screen.getAllByLabelText("Rainwater Harvesting")[0]);
     expect(mockPush).toHaveBeenCalledWith(
       "/learn?topic=rainwater_harvesting&topic=water_reuse",
     );
 
     mockPush.mockReset();
-    fireEvent.click(screen.getByLabelText("Water Reuse"));
+    fireEvent.click(screen.getAllByLabelText("Water Reuse")[0]);
     expect(mockPush).toHaveBeenCalledWith("/learn");
   });
 
-  it("renders active chips and supports removing a filter", () => {
-    currentSearch = "category=water_conservation&region=bihar&page=2";
+  it("keeps all facets active together and removing one Topic preserves the rest", () => {
+    renderControls({
+      filters: {
+        q: "rain",
+        category: "water_conservation",
+        topic: ["rainwater_harvesting", "water_reuse"],
+        region: ["bihar"],
+      },
+      page: 1,
+      limit: 40,
+    });
+
+    expect(screen.getByRole("searchbox", { name: "Search Learn articles" })).toHaveValue("rain");
+    expect(screen.getAllByLabelText("Water Conservation")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Rainwater Harvesting")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Water Reuse")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Bihar")[0]).toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove topic filter Rainwater Harvesting" }),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith(
+      "/learn?q=rain&category=water_conservation&topic=water_reuse&region=bihar&limit=40",
+    );
+  });
+
+  it("renders active chips and supports removing a region filter", () => {
     renderControls({
       filters: {
         category: "water_conservation",
@@ -128,7 +156,6 @@ describe("LearnFilterControls", () => {
   });
 
   it("clears all filters and pagination", () => {
-    currentSearch = "q=water&category=water_conservation&topic=water_reuse&region=bihar&page=4";
     renderControls({
       filters: {
         q: "water",
@@ -144,19 +171,35 @@ describe("LearnFilterControls", () => {
     expect(mockPush).toHaveBeenCalledWith("/learn");
   });
 
-  it("opens an accessible mobile filter dialog and closes with Escape", () => {
+  it("uses a focus-managed mobile dialog, supports Escape, and restores trigger focus", async () => {
     renderControls();
 
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Filters" });
+    trigger.focus();
+    fireEvent.click(trigger);
 
+    const dialog = await screen.findByRole("dialog", { name: "Filters" });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Done" })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(dialog).toContainElement(document.activeElement);
+    });
+
+    fireEvent.keyDown(document, { key: "Tab" });
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it("submits search into the URL without preserving an old page", () => {
-    currentSearch = "category=water_conservation&page=3";
-    renderControls();
+    renderControls({
+      filters: { category: "water_conservation" },
+      page: 3,
+    });
 
     const input = screen.getByRole("searchbox", { name: "Search Learn articles" });
     fireEvent.change(input, { target: { value: "rainwater" } });
@@ -165,5 +208,27 @@ describe("LearnFilterControls", () => {
     expect(mockPush).toHaveBeenCalledWith(
       "/learn?q=rainwater&category=water_conservation",
     );
+  });
+
+  it("synchronizes the visible search value when URL-backed props change", () => {
+    const view = renderControls({ filters: { q: "first" } });
+    expect(screen.getByRole("searchbox", { name: "Search Learn articles" })).toHaveValue("first");
+
+    view.rerender(
+      <LearnFilterControls
+        metadata={metadata}
+        state={{
+          filters: { q: "second", category: "water_quality" },
+          page: 1,
+          limit: 20,
+        }}
+        resultCount={3}
+      >
+        <div>Results</div>
+      </LearnFilterControls>,
+    );
+
+    expect(screen.getByRole("searchbox", { name: "Search Learn articles" })).toHaveValue("second");
+    expect(screen.getAllByLabelText("Water Quality")[0]).toBeChecked();
   });
 });
