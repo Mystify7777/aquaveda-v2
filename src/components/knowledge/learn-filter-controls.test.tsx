@@ -163,7 +163,7 @@ describe("LearnFilterControls", () => {
     fireEvent.submit(screen.getByRole("search"));
 
     expect(mockPush).toHaveBeenCalledWith(
-      "/learn?category=water_conservation&q=rainwater",
+      "/learn?q=rainwater&category=water_conservation",
     );
   });
 });
