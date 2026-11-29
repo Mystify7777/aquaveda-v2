@@ -14,6 +14,7 @@ import {
   getKnowledgeTaxonomyMetadata,
   selectRegionDisplayLabel,
   buildApprovedKnowledgeSort,
+  getRelatedKnowledge,
 } from "../src/services/knowledge.service.js";
 import { DomainErrorCode } from "../src/services/errors.js";
 import {
@@ -959,5 +960,200 @@ describe("getApprovedKnowledgeById (Issue #48 — public read)", () => {
     assert.equal(result.author.role, "USER");
     assert.equal(result.author.email, undefined);
     assert.equal(result.author.passwordHash, undefined);
+  });
+});
+
+
+describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)", () => {
+  async function makeApproved({
+    title,
+    category = "other",
+    topics = [],
+    region = "",
+    regionKey = undefined,
+  }) {
+    return Knowledge.create({
+      title,
+      body: title,
+      category,
+      topics,
+      region,
+      ...(regionKey !== undefined ? { regionKey } : {}),
+      author: fakeObjectId(),
+      status: "approved",
+      reviewHistory: [],
+    });
+  }
+
+  it("ranks Category, shared Topics, and Region using the locked score and tie-break order", async () => {
+    const source = await makeApproved({
+      title: "Source",
+      category: "agriculture_irrigation",
+      topics: ["rainwater_harvesting", "efficient_irrigation"],
+      region: "Bihar",
+      regionKey: "bihar",
+    });
+
+    const categoryOnly = await makeApproved({
+      title: "Category match",
+      category: "agriculture_irrigation",
+      topics: [],
+      region: "Jharkhand",
+      regionKey: "jharkhand",
+    });
+    const topicAndRegion = await makeApproved({
+      title: "Two topics and region",
+      category: "water_conservation",
+      topics: ["rainwater_harvesting", "efficient_irrigation", "water_reuse"],
+      region: "Bihar",
+      regionKey: "bihar",
+    });
+    const topicOnly = await makeApproved({
+      title: "One topic",
+      category: "water_conservation",
+      topics: ["rainwater_harvesting"],
+      region: "Jharkhand",
+      regionKey: "jharkhand",
+    });
+    const regionOnly = await makeApproved({
+      title: "Region only",
+      category: "water_conservation",
+      topics: [],
+      region: "Bihar",
+      regionKey: "bihar",
+    });
+
+    const result = await getRelatedKnowledge(source._id, { limit: 10 });
+
+    assert.deepEqual(
+      result.map((item) => item.title),
+      [
+        "Two topics and region",
+        "Category match",
+        "One topic",
+        "Region only",
+      ],
+    );
+    assert.ok(result.every((item) => String(item._id) !== String(source._id)));
+    assert.ok(result.every((item) => item.relatedScore === undefined));
+    assert.equal(String(result[0]._id), String(topicAndRegion._id));
+    assert.equal(String(result[1]._id), String(categoryOnly._id));
+    assert.equal(String(result[2]._id), String(topicOnly._id));
+    assert.equal(String(result[3]._id), String(regionOnly._id));
+  });
+
+  it("caps shared Topic contribution at +6 and breaks equal scores by updatedAt then _id", async () => {
+    const source = await makeApproved({
+      title: "Topic source",
+      category: "water_conservation",
+      topics: ["rainwater_harvesting", "water_reuse", "efficient_irrigation"],
+      regionKey: "bihar",
+    });
+    const first = await makeApproved({
+      title: "Three shared topics",
+      category: "other",
+      topics: ["rainwater_harvesting", "water_reuse", "efficient_irrigation"],
+    });
+    const second = await makeApproved({
+      title: "Three shared topics older",
+      category: "other",
+      topics: ["rainwater_harvesting", "water_reuse", "efficient_irrigation"],
+    });
+
+    const fixedTimestamp = new Date("2026-01-01T00:00:00.000Z");
+    await Knowledge.updateMany(
+      { _id: { $in: [first._id, second._id] } },
+      { $set: { updatedAt: fixedTimestamp } },
+    );
+
+    const result = await getRelatedKnowledge(source._id, { limit: 10 });
+    assert.deepEqual(
+      result.map((item) => String(item._id)),
+      [String(first._id), String(second._id)].sort(),
+    );
+  });
+
+  it("requires an active Category or Topic identity even for Region-only matches", async () => {
+    const source = await makeApproved({
+      title: "Eligible source",
+      category: "water_conservation",
+      regionKey: "bihar",
+    });
+    await makeApproved({
+      title: "Legacy region-only",
+      category: undefined,
+      topics: [],
+      regionKey: "bihar",
+    });
+    const eligible = await makeApproved({
+      title: "Active category region-only",
+      category: "other",
+      topics: [],
+      regionKey: "bihar",
+    });
+
+    const result = await getRelatedKnowledge(source._id, { limit: 10 });
+    assert.deepEqual(result.map((item) => item.title), ["Active category region-only"]);
+    assert.equal(String(result[0]._id), String(eligible._id));
+  });
+
+  it("ignores retired taxonomy identities and excludes non-approved candidates", async () => {
+    const source = await makeApproved({
+      title: "Retirement source",
+      category: "water_conservation",
+      topics: ["rainwater_harvesting"],
+      regionKey: "bihar",
+    });
+
+    const retiredOnly = await Knowledge.create({
+      title: "Retired only",
+      body: "Retired only",
+      category: "retired_category_slug",
+      topics: ["retired_topic_slug"],
+      regionKey: "bihar",
+      author: fakeObjectId(),
+      status: "approved",
+      reviewHistory: [],
+    });
+    const draft = await Knowledge.create({
+      title: "Draft matching",
+      body: "Draft matching",
+      category: "water_conservation",
+      topics: ["rainwater_harvesting"],
+      regionKey: "bihar",
+      author: fakeObjectId(),
+      status: "draft",
+      reviewHistory: [],
+    });
+
+    const result = await getRelatedKnowledge(source._id, { limit: 10 });
+    const ids = result.map((item) => String(item._id));
+    assert.equal(ids.includes(String(retiredOnly._id)), false);
+    assert.equal(ids.includes(String(draft._id)), false);
+  });
+
+  it("returns NOT_FOUND for a non-approved source and enforces the bounded result count", async () => {
+    const source = await makeApproved({
+      title: "Bounded source",
+      category: "water_conservation",
+    });
+    await makeApproved({ title: "Related 1", category: "water_conservation" });
+    await makeApproved({ title: "Related 2", category: "water_conservation" });
+
+    const result = await getRelatedKnowledge(source._id, { limit: 1 });
+    assert.equal(result.length, 1);
+
+    const draft = await Knowledge.create({
+      title: "Draft source",
+      body: "Draft source",
+      category: "water_conservation",
+      author: fakeObjectId(),
+      status: "draft",
+      reviewHistory: [],
+    });
+    await assert.rejects(
+      () => getRelatedKnowledge(draft._id),
+      (err) => err.code === DomainErrorCode.NOT_FOUND,
+    );
   });
 });
