@@ -1,5 +1,6 @@
 import { apiRequest } from "./client";
 import { buildApiUrl } from "./config";
+import type { QueryParams } from "./config";
 import type { PaginatedResponse } from "./types/pagination";
 import type {
   CreatedKnowledgeDraft,
@@ -17,7 +18,7 @@ import type {
 
 export function getKnowledgeList(query?: KnowledgeListQuery) {
   return apiRequest<PaginatedResponse<KnowledgeArticle>>(
-    buildApiUrl("/api/v1/knowledge", query as Record<string, string | number | readonly string[] | undefined>),
+    buildApiUrl("/api/v1/knowledge", query),
     { cache: "no-store" },
   );
 }
@@ -74,14 +75,14 @@ export function reviseKnowledge(knowledgeId: string, payload: ReviseKnowledgePay
 
 export function getMyKnowledge(query?: MyKnowledgeQuery, init?: { signal?: AbortSignal }) {
   return apiRequest<PaginatedResponse<WorkflowKnowledgeSummary>>(
-    buildApiUrl("/api/v1/knowledge/mine", query as Record<string, string | number | undefined>),
+    buildApiUrl("/api/v1/knowledge/mine", query as QueryParams),
     { cache: "no-store", signal: init?.signal },
   );
 }
 
 export function getReviewQueue(query?: ReviewQueueQuery, init?: { signal?: AbortSignal }) {
   return apiRequest<PaginatedResponse<WorkflowKnowledgeSummary>>(
-    buildApiUrl("/api/v1/knowledge/review-queue", query as Record<string, string | number | undefined>),
+    buildApiUrl("/api/v1/knowledge/review-queue", query as QueryParams),
     { cache: "no-store", signal: init?.signal },
   );
 }
@@ -92,7 +93,6 @@ export function getKnowledgeWorkflow(knowledgeId: string, init?: { signal?: Abor
     signal: init?.signal,
   });
 }
-
 
 export function getKnowledgeTaxonomyMetadata() {
   return apiRequest<KnowledgeTaxonomyMetadata>(
