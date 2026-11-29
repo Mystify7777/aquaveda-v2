@@ -231,6 +231,8 @@ describe("getKnowledgeForWorkflow", () => {
       "_id", "author", "body", "category", "createdAt", "region", "reviewHistory", "status", "title", "updatedAt",
     ]);
     assert.deepEqual(dto.author, { _id: author.id, name: "Asha", role: "USER" });
+    assert.deepEqual(dto.category, { slug: "other", displayName: "Other", status: "ACTIVE" });
+    assert.deepEqual(dto.topics, []);
     assert.equal(dto.reviewHistory.length, 2);
     const [first, second] = dto.reviewHistory;
     assert.equal(first.decision, "rejected");
