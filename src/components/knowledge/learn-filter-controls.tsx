@@ -176,16 +176,6 @@ export function LearnFilterControls({
         </div>
       ) : null}
 
-      <aside className="hidden md:block" aria-label="Learn filters">
-        <FilterPanel
-          metadata={metadata}
-          filters={filters}
-          onCategoryChange={(value) => setSingle("category", value)}
-          onTopicToggle={(value) => toggleRepeated("topic", value)}
-          onRegionToggle={(value) => toggleRepeated("region", value)}
-        />
-      </aside>
-
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-50 bg-black/40 md:hidden"
@@ -215,7 +205,7 @@ export function LearnFilterControls({
                 ×
               </Button>
             </div>
-            <FilterPanel
+            <LearnFilterSidebar
               metadata={metadata}
               filters={filters}
               onCategoryChange={(value) => setSingle("category", value)}
@@ -229,7 +219,7 @@ export function LearnFilterControls({
   );
 }
 
-function FilterPanel({
+export function LearnFilterSidebar({
   metadata,
   filters,
   onCategoryChange,
