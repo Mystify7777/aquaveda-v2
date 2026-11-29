@@ -1081,7 +1081,7 @@ describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)",
     });
     await makeApproved({
       title: "Legacy region-only",
-      category: undefined,
+      category: null,
       topics: [],
       regionKey: "bihar",
     });
