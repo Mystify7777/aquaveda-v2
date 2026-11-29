@@ -15,7 +15,10 @@ vi.mock("next/navigation", () => ({
 }));
 const validTaxonomy: KnowledgeTaxonomyMetadata = {
   categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
-  topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
+  topics: [
+    { slug: "water_reuse", displayName: "Water Reuse" },
+    { slug: "efficient_irrigation", displayName: "Efficient Irrigation" },
+  ],
   regions: [],
   query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
 };
