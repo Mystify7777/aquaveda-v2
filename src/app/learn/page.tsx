@@ -132,7 +132,11 @@ export default async function LearnPage({
             <ul className="grid gap-4 sm:grid-cols-2">
               {result.items.map((article) => (
                 <li key={article._id}>
-                  <KnowledgeCard article={article} />
+                  <KnowledgeCard
+                    article={article}
+                    learnState={parsed.state}
+                    taxonomy={metadata}
+                  />
                 </li>
               ))}
             </ul>
