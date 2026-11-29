@@ -1,14 +1,18 @@
 const DEFAULT_DEV_API_URL = "http://localhost:5000";
 
-export function getApiBaseUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_API_URL || DEFAULT_DEV_API_URL;
-  return raw.replace(/\/+$/, "");
+export type QueryParamValue = string | number | readonly string[] | null | undefined;
+export type QueryParams = Readonly<Record<string, QueryParamValue>>;
+
+function isReadonlyStringArray(value: QueryParamValue): value is readonly string[] {
+  return Array.isArray(value);
 }
 
-export function buildApiUrl(
-  path: string,
-  query?: Record<string, string | number | readonly string[] | undefined | null>,
-): string {
+export function getApiBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_API_URL || DEFAULT_DEV_API_URL;
+  return raw.replace(/\\/+$/, "");
+}
+
+export function buildApiUrl(path: string, query?: QueryParams): string {
   const url = new URL(
     path.startsWith("/") ? path : `/${path}`,
     getApiBaseUrl(),
@@ -17,7 +21,7 @@ export function buildApiUrl(
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined && value !== null) {
-        if (Array.isArray(value)) {
+        if (isReadonlyStringArray(value)) {
           for (const item of value) url.searchParams.append(key, item);
         } else {
           url.searchParams.set(key, String(value));
