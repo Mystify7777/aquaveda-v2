@@ -36,6 +36,7 @@ export function LearnFilterControls({
   const router = useRouter();
   const filters = state.filters;
   const mobileTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const activeCount =
     (filters.q ? 1 : 0) +
     (filters.category ? 1 : 0) +
@@ -203,6 +204,10 @@ export function LearnFilterControls({
               <Dialog.Content
                 className="fixed inset-y-0 right-0 z-50 flex h-full w-[min(22rem,90vw)] flex-col overflow-y-auto bg-background p-5 shadow-xl md:hidden"
                 aria-describedby="learn-mobile-filters-description"
+                onOpenAutoFocus={(event) => {
+                  event.preventDefault();
+                  closeButtonRef.current?.focus();
+                }}
                 onCloseAutoFocus={(event) => {
                   event.preventDefault();
                   mobileTriggerRef.current?.focus();
@@ -222,6 +227,7 @@ export function LearnFilterControls({
                   </div>
                   <Dialog.Close asChild>
                     <Button
+                      ref={closeButtonRef}
                       type="button"
                       variant="ghost"
                       size="icon"
