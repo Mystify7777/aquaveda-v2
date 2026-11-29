@@ -20,6 +20,8 @@ const doc = {
   ],
   createdAt: "c",
   updatedAt: "u",
+  category: "water_conservation",
+  topics: ["water_reuse", "efficient_irrigation"],
   __v: 3,
 };
 
@@ -27,7 +29,12 @@ describe("toPublicKnowledgeDTO", () => {
   it("keeps the established public shape", () => {
     const dto = toPublicKnowledgeDTO(doc);
     assert.deepEqual(Object.keys(dto).sort(), [
-      "_id", "author", "body", "createdAt", "region", "reviewHistory", "status", "title", "updatedAt",
+      "_id", "author", "body", "category", "createdAt", "region", "reviewHistory", "status", "title", "topics", "updatedAt",
+    ]);
+    assert.deepEqual(dto.category, { slug: "water_conservation", displayName: "Water conservation" });
+    assert.deepEqual(dto.topics, [
+      { slug: "water_reuse", displayName: "Water reuse" },
+      { slug: "efficient_irrigation", displayName: "Efficient irrigation" },
     ]);
     assert.deepEqual(dto.author, { _id: doc.author._id, name: "Asha", role: "USER" });
     assert.equal(dto.reviewHistory[1].reviewer, "64b7f0c2a1b2c3d4e5f6071b");
@@ -36,6 +43,7 @@ describe("toPublicKnowledgeDTO", () => {
   it("never exposes moderation feedback, extra author fields, or storage internals", () => {
     const dto = toPublicKnowledgeDTO(doc);
     assert.ok(!JSON.stringify(dto).includes("private feedback"));
+    assert.equal(dto.__v, undefined);
     assert.ok(!JSON.stringify(dto).includes("leak@example.com"));
     assert.equal("__v" in dto, false);
     for (const e of dto.reviewHistory) assert.deepEqual(Object.keys(e).sort(), ["decision", "reviewer", "timestamp"]);

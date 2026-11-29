@@ -11,11 +11,18 @@ export interface KnowledgeReviewHistoryEntry {
   timestamp: string;
 }
 
+export interface KnowledgeTaxonomyRef {
+  slug: string;
+  displayName: string;
+}
+
 export interface KnowledgeArticle {
   _id: string;
   title: string;
   body: string;
   region: string;
+  category?: KnowledgeTaxonomyRef;
+  topics?: KnowledgeTaxonomyRef[];
   status: KnowledgeStatus;
   author: PublicActor;
   reviewHistory: KnowledgeReviewHistoryEntry[];
