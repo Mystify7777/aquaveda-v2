@@ -87,13 +87,7 @@ export function KnowledgeReviseForm({
     const activeTopics = new Set(metadata.topics.map((term) => term.slug));
     const activeCategory = metadata.categories.some((term) => term.slug === values.category);
     if (!activeCategory || values.topics.some((topic) => !activeTopics.has(topic))) {
-      setFailure({ kind: "validation", message: "Replace retired taxonomy values with active Category and Topic selections." });
-      return;
-    }
-    if (!result.ok) {
-      setFieldErrors(result.errors);
-      const first = FIELD_ORDER.find((f) => result.errors[f]);
-      if (first) fieldRefs.current[first]?.focus();
+      setFailure({ kind: "other", message: "Replace retired taxonomy values with active Category and Topic selections." });
       return;
     }
     setFieldErrors({});
