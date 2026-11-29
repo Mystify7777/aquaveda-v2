@@ -6,6 +6,8 @@ import {
   buildApprovedKnowledgeFilter,
   buildApprovedKnowledgeSort,
   buildRelatedKnowledgePipeline,
+  getActiveCategories,
+  getActiveTopics,
 } from "../src/services/knowledge.service.js";
 
 const PAGE_SIZE = 20;
@@ -120,11 +122,13 @@ try {
     results.push(await measure(scenario.name, scenario.options));
   }
 
+  const activeCategories = getActiveCategories().map(({ slug }) => slug);
+  const activeTopics = getActiveTopics().map(({ slug }) => slug);
   const relatedSource = await Knowledge.findOne({
     status: "approved",
     $or: [
-      { category: { $in: ["water_conservation", "water_supply", "water_quality", "groundwater", "wastewater_sanitation", "agriculture_irrigation", "flood_drainage", "water_governance", "community_practice", "other"] } },
-      { topics: { $in: ["water_reuse", "efficient_irrigation", "rainwater_harvesting", "sustainable_water_management", "groundwater_recharge", "water_quality_monitoring", "water_treatment", "wastewater_reuse", "sanitation", "stormwater_management", "water_distribution_networks", "water_rights", "community_water_management", "drought_management"] } },
+      { category: { $in: activeCategories } },
+      { topics: { $in: activeTopics } },
     ],
   }).select("_id category topics regionKey").lean();
 
