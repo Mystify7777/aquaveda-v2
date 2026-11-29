@@ -76,7 +76,10 @@ export function LearnFilterControls({
     });
   }
 
-  function removeFilter(key: "q" | "category" | "topic" | "region", value?: string) {
+  function removeFilter(
+    key: "q" | "category" | "topic" | "region",
+    value?: string,
+  ) {
     if (key === "q" || key === "category") {
       navigate({
         ...state,
@@ -119,20 +122,30 @@ export function LearnFilterControls({
     });
   }
 
-  const activeFilters = [
+  const activeFilters: Array<{
+    key: "q" | "category" | "topic" | "region";
+    value: string;
+    label: string;
+  }> = [
     ...(filters.q
       ? [{ key: "q", value: filters.q, label: '"' + filters.q + '"' }]
       : []),
     ...(filters.category
-      ? [{ key: "category", value: filters.category, label: termLabel(metadata.categories, filters.category) }]
+      ? [
+          {
+            key: "category",
+            value: filters.category,
+            label: termLabel(metadata.categories, filters.category),
+          },
+        ]
       : []),
     ...(filters.topic ?? []).map((value) => ({
-      key: "topic",
+      key: "topic" as const,
       value,
       label: termLabel(metadata.topics, value),
     })),
     ...(filters.region ?? []).map((value) => ({
-      key: "region",
+      key: "region" as const,
       value,
       label: regionLabel(metadata.regions, value),
     })),
@@ -141,7 +154,11 @@ export function LearnFilterControls({
   return (
     <section aria-label="Learn discovery filters" className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <form onSubmit={submitSearch} className="flex min-w-0 flex-1 gap-2" role="search">
+        <form
+          onSubmit={submitSearch}
+          className="flex min-w-0 flex-1 gap-2"
+          role="search"
+        >
           <label htmlFor="learn-search" className="sr-only">
             Search Learn articles
           </label>
@@ -176,14 +193,19 @@ export function LearnFilterControls({
       </div>
 
       {activeFilters.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          aria-label="Active filters"
+        >
           {activeFilters.map((filter) => (
             <button
               key={filter.key + ":" + filter.value}
               type="button"
               className="inline-flex min-h-8 items-center gap-1 rounded-full border border-input bg-muted px-3 text-xs font-medium hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => removeFilter(filter.key, filter.value)}
-              aria-label={"Remove " + filter.key + " filter " + filter.label}
+              aria-label={
+                "Remove " + filter.key + " filter " + filter.label
+              }
             >
               <span>{filter.label}</span>
               <span aria-hidden="true">×</span>
@@ -196,8 +218,11 @@ export function LearnFilterControls({
       ) : null}
 
       <div className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start">
-        <aside className="hidden md:block md:sticky md:top-4" aria-label="Learn filters">
-          <FilterPanel
+        <aside
+          className="hidden md:block md:sticky md:top-4"
+          aria-label="Learn filters"
+        >
+          <LearnFilterSidebar
             metadata={metadata}
             filters={filters}
             onCategoryChange={(value) => setSingle("category", value)}
@@ -224,7 +249,10 @@ export function LearnFilterControls({
             className="ml-auto flex h-full w-[min(22rem,90vw)] flex-col overflow-y-auto bg-background p-5 shadow-xl"
           >
             <div className="mb-5 flex items-center justify-between gap-3">
-              <h2 id="learn-mobile-filters-title" className="font-display text-lg font-semibold">
+              <h2
+                id="learn-mobile-filters-title"
+                className="font-display text-lg font-semibold"
+              >
                 Filters
               </h2>
               <Button
@@ -277,7 +305,10 @@ export function LearnFilterSidebar({
           <span>All categories</span>
         </label>
         {metadata.categories.map((term) => (
-          <label key={term.slug} className="flex cursor-pointer items-center gap-2 text-sm">
+          <label
+            key={term.slug}
+            className="flex cursor-pointer items-center gap-2 text-sm"
+          >
             <input
               type="radio"
               name="learn-category"
@@ -292,7 +323,10 @@ export function LearnFilterSidebar({
       <FacetGroup title="Topic / Tag" description="Select one or more topics.">
         {metadata.topics.length ? (
           metadata.topics.map((term) => (
-            <label key={term.slug} className="flex cursor-pointer items-center gap-2 text-sm">
+            <label
+              key={term.slug}
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
               <input
                 type="checkbox"
                 checked={filters.topic?.includes(term.slug) ?? false}
@@ -309,7 +343,10 @@ export function LearnFilterSidebar({
       <FacetGroup title="Region" description="Select one or more regions.">
         {metadata.regions.length ? (
           metadata.regions.map((region) => (
-            <label key={region.key} className="flex cursor-pointer items-center gap-2 text-sm">
+            <label
+              key={region.key}
+              className="flex cursor-pointer items-center gap-2 text-sm"
+            >
               <input
                 type="checkbox"
                 checked={filters.region?.includes(region.key) ?? false}
@@ -319,7 +356,9 @@ export function LearnFilterSidebar({
             </label>
           ))
         ) : (
-          <p className="text-muted-foreground text-sm">No regions available.</p>
+          <p className="text-muted-foreground text-sm">
+            No regions available.
+          </p>
         )}
       </FacetGroup>
     </div>
