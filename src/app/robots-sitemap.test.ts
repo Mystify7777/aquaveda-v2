@@ -7,13 +7,11 @@ vi.mock("@/lib/api/issues", () => ({ getIssues: vi.fn() }));
 vi.mock("@/lib/api/knowledge", () => ({ getKnowledgeList: vi.fn() }));
 vi.mock("@/lib/api/projects", () => ({ getProjects: vi.fn() }));
 vi.mock("@/lib/api/discussions", () => ({ getDiscussions: vi.fn() }));
-vi.mock("@/lib/api/community", () => ({ getCommunityActivity: vi.fn() }));
 
 import { getIssues } from "@/lib/api/issues";
 import { getKnowledgeList } from "@/lib/api/knowledge";
 import { getProjects } from "@/lib/api/projects";
 import { getDiscussions } from "@/lib/api/discussions";
-import { getCommunityActivity } from "@/lib/api/community";
 
 const issue = { _id: "i-1", updatedAt: "2026-11-01T00:00:00.000Z" };
 const article = { _id: "k-1", status: "approved", updatedAt: "2026-11-02T00:00:00.000Z" };
@@ -35,15 +33,15 @@ describe("robots.txt", () => {
     });
     expect(result.rules).toMatchObject({
       disallow: expect.arrayContaining([
-        "/auth/",
+        "/auth",
         "/dashboard",
-        "/admin/",
+        "/admin",
         "/learn/new",
         "/learn/mine",
         "/learn/review",
         "/act/new",
         "/community/discussions/new",
-        "/api/",
+        "/api",
       ]),
     });
     expect(result.sitemap).toBe("https://aquaveda-v2-one.vercel.app/sitemap.xml");
@@ -51,12 +49,11 @@ describe("robots.txt", () => {
 });
 
 describe("sitemap.xml", () => {
-  it("includes canonical route roots and public detail resources only", async () => {
+  it("includes canonical public route roots and public detail resources only", async () => {
     vi.mocked(getIssues).mockResolvedValue(page([issue]) as never);
     vi.mocked(getKnowledgeList).mockResolvedValue(page([article]) as never);
     vi.mocked(getProjects).mockResolvedValue(page([project]) as never);
     vi.mocked(getDiscussions).mockResolvedValue(page([discussion]) as never);
-    vi.mocked(getCommunityActivity).mockResolvedValue(page([]) as never);
 
     const result = await sitemap();
     const urls = result.map(({ url }) => new URL(url).pathname);
@@ -88,7 +85,6 @@ describe("sitemap.xml", () => {
     vi.mocked(getDiscussions).mockResolvedValue(page([
       { ...discussion, _id: "hidden-1", status: "HIDDEN" },
     ]) as never);
-    vi.mocked(getCommunityActivity).mockResolvedValue(page([]) as never);
 
     const result = await sitemap();
     const urls = result.map(({ url }) => url);
@@ -102,7 +98,6 @@ describe("sitemap.xml", () => {
     vi.mocked(getKnowledgeList).mockRejectedValue(new Error("offline"));
     vi.mocked(getProjects).mockRejectedValue(new Error("offline"));
     vi.mocked(getDiscussions).mockRejectedValue(new Error("offline"));
-    vi.mocked(getCommunityActivity).mockRejectedValue(new Error("offline"));
 
     const result = await sitemap();
     expect(result.map(({ url }) => new URL(url).pathname)).toEqual([
