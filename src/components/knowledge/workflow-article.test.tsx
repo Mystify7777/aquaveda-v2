@@ -372,7 +372,7 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
     await user.type(screen.getByLabelText("Body"), "Better body");
     await user.click(screen.getByRole("button", { name: "Save revision" }));
 
-    expect(mockRevise).toHaveBeenCalledWith("k1", { title: "Better title", body: "Better body", category: "water_conservation", topics: ["water_reuse"], region: "" });
+    expect(mockRevise).toHaveBeenCalledWith("k1", { title: "Better title", body: "Better body", category: "water_conservation", topics: ["water_reuse"] });
     expect(await screen.findByRole("heading", { level: 1, name: "Better title" })).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(controls()).toEqual(["Submit for review"]);
