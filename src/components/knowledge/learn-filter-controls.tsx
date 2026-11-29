@@ -31,6 +31,7 @@ export function LearnFilterControls({
 
   const filters = state.filters;
   const activeCount =
+    (filters.q ? 1 : 0) +
     (filters.category ? 1 : 0) +
     (filters.topic?.length ?? 0) +
     (filters.region?.length ?? 0);
@@ -106,6 +107,9 @@ export function LearnFilterControls({
   }
 
   const activeFilters = [
+    ...(filters.q
+      ? [{ key: "q", value: filters.q, label: '"' + filters.q + '"' }]
+      : []),
     ...(filters.category
       ? [{ key: "category", value: filters.category, label: termLabel(metadata.categories, filters.category) }]
       : []),
@@ -248,7 +252,7 @@ export function LearnFilterSidebar({
   onRegionToggle: (value: string) => void;
 }) {
   return (
-    <div className="grid gap-5 rounded-lg border border-border bg-card p-4 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-5 rounded-lg border border-border bg-card p-4">
       <FacetGroup title="Category" description="Choose one primary category.">
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
