@@ -68,7 +68,7 @@ describe("/learn", () => {
   it("renders canonical taxonomy labels and navigates through the shared Learn URL state", async () => {
     mockGetKnowledgeList.mockResolvedValue({ items: [article(1)], page: 2, limit: 10, total: 1, totalPages: 1 });
 
-    await renderPage({ q: "reuse", category: "water_quality", region: "bihar", page: "2", limit: "10" });
+    await renderPage({ q: "reuse", category: "water_conservation", region: "bihar", page: "2", limit: "10" });
 
     expect(screen.getByRole("link", { name: "Water Conservation" })).toHaveAttribute(
       "href",
@@ -76,7 +76,24 @@ describe("/learn", () => {
     );
     expect(screen.getByRole("link", { name: "Water Reuse" })).toHaveAttribute(
       "href",
-      "/learn?q=reuse&category=water_quality&topic=water_reuse&region=bihar&limit=10",
+      "/learn?q=reuse&category=water_conservation&topic=water_reuse&region=bihar&limit=10",
+    );
+  });
+
+  it("preserves selected topics when adding a topic from a card", async () => {
+    mockGetKnowledgeList.mockResolvedValue({ items: [article(1)], page: 1, limit: 10, total: 1, totalPages: 1 });
+
+    await renderPage({
+      q: "reuse",
+      category: "water_conservation",
+      topic: ["efficient_irrigation"],
+      region: "bihar",
+      limit: "10",
+    });
+
+    expect(screen.getByRole("link", { name: "Water Reuse" })).toHaveAttribute(
+      "href",
+      "/learn?q=reuse&category=water_conservation&topic=efficient_irrigation&topic=water_reuse&region=bihar&limit=10",
     );
   });
 
