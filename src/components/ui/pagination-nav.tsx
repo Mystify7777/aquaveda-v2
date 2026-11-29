@@ -21,11 +21,8 @@ export function PaginationNav({
   const href = (p: number) => {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(params ?? {})) {
-      if (typeof value === "string") {
-        search.set(key, value);
-      } else {
-        for (const item of value) search.append(key, item);
-      }
+      const values = typeof value === "string" ? [value] : Array.from(value);
+      for (const item of values) search.append(key, item);
     }
     if (p !== 1) search.set("page", String(p));
     const qs = search.toString();
