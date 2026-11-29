@@ -56,11 +56,15 @@ describe("/learn", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("validates category and topic against taxonomy metadata only when those filters are present", async () => {
+  it("loads taxonomy metadata for the discovery controls and validates active filters", async () => {
     mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
 
     await renderPage();
-    expect(mockGetKnowledgeTaxonomyMetadata).not.toHaveBeenCalled();
+    expect(mockGetKnowledgeTaxonomyMetadata).toHaveBeenCalledTimes(1);
+    expect(mockGetKnowledgeList).toHaveBeenCalledWith({ page: 1, limit: 20 });
+
+    mockGetKnowledgeTaxonomyMetadata.mockClear();
+    mockGetKnowledgeList.mockClear();
 
     await renderPage({ category: "water_conservation", topic: ["water_reuse"] });
     expect(mockGetKnowledgeTaxonomyMetadata).toHaveBeenCalledTimes(1);
