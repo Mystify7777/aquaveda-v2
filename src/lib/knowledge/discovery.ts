@@ -126,6 +126,10 @@ function validateRepeated(
   return canonicalRepeated(valid);
 }
 
+/**
+ * Parse the durable Learn URL state. Invalid values retain default pagination
+ * fallbacks in the returned state and are reported separately to the caller.
+ */
 export function parseLearnQuery(sp: RawSearchParams): ParsedLearnQuery {
   const invalid: LearnQueryInvalid[] = [];
 
@@ -227,7 +231,7 @@ export function toKnowledgeListQuery(state: LearnQueryState): KnowledgeListQuery
     limit: state.limit,
     ...(state.filters.q !== undefined ? { q: state.filters.q } : {}),
     ...(state.filters.category !== undefined ? { category: state.filters.category } : {}),
-    ...(state.filters.topic?.length ? { topic: [...state.filters.topic] } : {}),
-    ...(state.filters.region?.length ? { region: [...state.filters.region] } : {}),
+    ...(state.filters.topic?.length ? { topic: canonicalRepeated(state.filters.topic) } : {}),
+    ...(state.filters.region?.length ? { region: canonicalRepeated(state.filters.region) } : {}),
   };
 }
