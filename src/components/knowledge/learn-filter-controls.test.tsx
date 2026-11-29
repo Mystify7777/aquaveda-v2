@@ -186,7 +186,6 @@ describe("LearnFilterControls", () => {
       expect(dialog).toContainElement(document.activeElement);
     });
 
-    fireEvent.keyDown(document, { key: "Tab" });
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() => {
