@@ -12,6 +12,7 @@ import {
   listReviewQueue,
   getKnowledgeForWorkflow,
   getKnowledgeTaxonomyMetadata,
+  getRelatedKnowledge,
 } from "../services/knowledge.service.js";
 import { toPublicKnowledgeDTO } from "../services/knowledge.dto.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
@@ -22,6 +23,7 @@ import {
   listApprovedKnowledgeQuerySchema,
   myKnowledgeQuerySchema,
   reviewQueueQuerySchema,
+  relatedKnowledgeQuerySchema,
 } from "../validation/knowledge.validation.js";
 
 /**
@@ -131,6 +133,29 @@ knowledgeRouter.get("/review-queue", async (req, res) => {
 /**
  * GET /:knowledgeId — public, approved-only Knowledge detail.
  */
+/**
+ * GET /:knowledgeId/related — public, approved-only deterministic related
+ * Knowledge results (Issue #237). MUST stay above GET /:knowledgeId.
+ */
+knowledgeRouter.get("/:knowledgeId/related", async (req, res) => {
+  const parsed = relatedKnowledgeQuerySchema.safeParse(req.query ?? {});
+  if (!parsed.success) {
+    sendValidationError(res, parsed.error);
+    return;
+  }
+
+  try {
+    const related = await getRelatedKnowledge(req.params.knowledgeId, parsed.data);
+    sendSuccess(
+      res,
+      { items: related.map(toPublicKnowledgeDTO) },
+      "Related Knowledge articles retrieved",
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 knowledgeRouter.get("/:knowledgeId", async (req, res) => {
   try {
     const knowledge = await getApprovedKnowledgeById(req.params.knowledgeId);
