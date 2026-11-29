@@ -183,7 +183,7 @@ describe("LearnFilterControls", () => {
     expect(within(dialog).getByRole("button", { name: "Done" })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(dialog).toContainElement(document.activeElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
 
     fireEvent.keyDown(document, { key: "Escape" });
