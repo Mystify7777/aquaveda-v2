@@ -6,9 +6,8 @@ import {
   buildApprovedKnowledgeFilter,
   buildApprovedKnowledgeSort,
   buildRelatedKnowledgePipeline,
-  getActiveCategories,
-  getActiveTopics,
 } from "../src/services/knowledge.service.js";
+import { getActiveCategories, getActiveTopics } from "../src/domain/knowledge-taxonomy.js";
 
 const PAGE_SIZE = 20;
 const QUERY_FIXTURE = Object.freeze({
