@@ -39,7 +39,13 @@ export function KnowledgeTaxonomyFields({
   );
 
   function toggleTopic(slug: string) {
-    onTopicsChange(topics.includes(slug) ? topics.filter((value) => value !== slug) : [...topics, slug]);
+    if (topics.includes(slug)) {
+      onTopicsChange(topics.filter((value) => value !== slug));
+      return;
+    }
+
+    const retiredSlugs = new Set(retiredTopics.map((topic) => topic.slug));
+    onTopicsChange([...topics.filter((value) => !retiredSlugs.has(value)), slug]);
   }
 
   return (
