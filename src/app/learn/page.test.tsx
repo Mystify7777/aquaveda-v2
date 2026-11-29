@@ -7,7 +7,8 @@ import { ApiError } from "@/lib/api/client";
 import type { KnowledgeArticle } from "@/lib/api/types/knowledge";
 
 const mockGetKnowledgeList = vi.fn();
-vi.mock("@/lib/api/knowledge", () => ({ getKnowledgeList: (q: unknown) => mockGetKnowledgeList(q) }));
+const mockGetKnowledgeTaxonomyMetadata = vi.fn();
+vi.mock("@/lib/api/knowledge", () => ({ getKnowledgeList: (q: unknown) => mockGetKnowledgeList(q), getKnowledgeTaxonomyMetadata: () => mockGetKnowledgeTaxonomyMetadata() }));
 // Session-dependent links are covered by learn-workflow-links.test.tsx.
 vi.mock("@/components/knowledge/learn-workflow-links", () => ({ LearnWorkflowLinks: () => null }));
 
@@ -25,19 +26,20 @@ function article(n: number): KnowledgeArticle {
   };
 }
 
-async function renderPage(sp: { page?: string | string[] } = {}) {
+async function renderPage(sp: { [key: string]: string | string[] | undefined } = {}) {
   render(await LearnPage({ searchParams: Promise.resolve(sp) }));
 }
 
 describe("/learn", () => {
   beforeEach(() => {
     mockGetKnowledgeList.mockReset();
+    mockGetKnowledgeTaxonomyMetadata.mockReset();
   });
 
-  it("lists articles as links to detail pages; requests only { page } (no status parameter)", async () => {
+  it("lists articles as links to detail pages; requests the default page size without a status parameter", async () => {
     mockGetKnowledgeList.mockResolvedValue({ items: [article(1), article(2)], page: 1, limit: 20, total: 2, totalPages: 1 });
     await renderPage();
-    expect(mockGetKnowledgeList).toHaveBeenCalledWith({ page: 1 });
+    expect(mockGetKnowledgeList).toHaveBeenCalledWith({ page: 1, limit: 20 });
     expect(screen.getByRole("heading", { level: 1, name: "Learn" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Article 1" })).toHaveAttribute("href", "/learn/k1");
     expect(screen.getByRole("link", { name: "Article 2" })).toHaveAttribute("href", "/learn/k2");
@@ -45,6 +47,55 @@ describe("/learn", () => {
     expect(screen.getAllByText("Mar 5, 2026")).toHaveLength(2);
     // No lifecycle/review controls on the public list.
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("validates category and topic against taxonomy metadata only when those filters are present", async () => {
+    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue({
+      categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
+      topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
+      regions: [],
+      query: {
+        search: "q",
+        category: "category",
+        topic: "topic",
+        region: "region",
+        pagination: { page: "page", limit: "limit" },
+        repeatedValues: "topic=slug&topic=slug&region=key&region=key",
+      },
+    });
+    mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
+
+    await renderPage();
+    expect(mockGetKnowledgeTaxonomyMetadata).not.toHaveBeenCalled();
+
+    await renderPage({ category: "water_conservation", topic: ["water_reuse"] });
+    expect(mockGetKnowledgeTaxonomyMetadata).toHaveBeenCalledTimes(1);
+    expect(mockGetKnowledgeList).toHaveBeenCalledWith({
+      page: 1,
+      limit: 20,
+      category: "water_conservation",
+      topic: ["water_reuse"],
+    });
+  });
+
+  it("rejects unknown category and topic values before querying the article list", async () => {
+    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue({
+      categories: [],
+      topics: [],
+      regions: [],
+      query: {
+        search: "q",
+        category: "category",
+        topic: "topic",
+        region: "region",
+        pagination: { page: "page", limit: "limit" },
+        repeatedValues: "topic=slug&topic=slug&region=key&region=key",
+      },
+    });
+
+    await renderPage({ category: "retired", topic: ["unknown"] });
+    expect(screen.getByRole("heading", { name: "Invalid Learn filters" })).toBeInTheDocument();
+    expect(mockGetKnowledgeList).not.toHaveBeenCalled();
   });
 
   it("authoring entry point: public link to the established draft route", async () => {
@@ -56,7 +107,7 @@ describe("/learn", () => {
   it("empty: copy speaks only of published articles", async () => {
     mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
     await renderPage();
-    expect(screen.getByRole("heading", { name: "No published articles yet" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No articles match these filters" })).toBeInTheDocument();
   });
 
   it("page past the end: distinct empty state", async () => {
@@ -76,7 +127,8 @@ describe("/learn", () => {
   it.each([["abc"], ["0"], ["-2"], ["1.5"]])("invalid page %s falls back to 1", async (raw) => {
     mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
     await renderPage({ page: raw });
-    expect(mockGetKnowledgeList).toHaveBeenCalledWith({ page: 1 });
+    expect(screen.getByRole("heading", { name: "Invalid Learn filters" })).toBeInTheDocument();
+    expect(mockGetKnowledgeList).not.toHaveBeenCalled();
   });
 
   it("network failure: alert with retry, no fabricated empty state", async () => {
