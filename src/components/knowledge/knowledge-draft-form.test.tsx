@@ -38,8 +38,9 @@ describe("KnowledgeDraftForm", () => {
     mockUseAuth.mockReturnValue({ status: "authenticated" });
   });
 
-  it("idle: renders labelled title/body fields and an enabled submit, with no region field", () => {
+  it("idle: renders labelled title/body, taxonomy and region fields with an enabled submit", async () => {
     render(<KnowledgeDraftForm />);
+    await screen.findByLabelText("Category");
     expect(screen.getByLabelText(/^title/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^body/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/region/i)).toBeInTheDocument();
@@ -49,6 +50,7 @@ describe("KnowledgeDraftForm", () => {
   it("required fields: shows errors, focuses first invalid, never calls the API", async () => {
     const user = userEvent.setup();
     render(<KnowledgeDraftForm />);
+    await screen.findByLabelText("Category");
     await user.click(submit());
     expect(mockCreateKnowledge).not.toHaveBeenCalled();
     expect(screen.getByText("Title is required.")).toBeInTheDocument();
@@ -61,10 +63,11 @@ describe("KnowledgeDraftForm", () => {
     const user = userEvent.setup();
     mockCreateKnowledge.mockResolvedValue(CREATED);
     render(<KnowledgeDraftForm />);
+    await screen.findByLabelText("Category");
     await fill(user);
     await user.click(submit());
     expect(mockCreateKnowledge).toHaveBeenCalledTimes(1);
-    expect(mockCreateKnowledge).toHaveBeenCalledWith({ title: "Drip irrigation", body: "Steps to set it up", category: "water_conservation", topics: [], region: "" });
+    expect(mockCreateKnowledge).toHaveBeenCalledWith({ title: "Drip irrigation", body: "Steps to set it up", category: "water_conservation", topics: [] });
     expect(await screen.findByText("Draft saved")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/not been submitted for review/i);
     await user.click(screen.getByRole("button", { name: "Write another" }));
