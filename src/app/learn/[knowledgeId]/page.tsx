@@ -11,6 +11,7 @@ import { LoadError, loadErrorMessage } from "@/components/ui/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { getKnowledgeArticle, getRelatedKnowledge } from "@/lib/api/knowledge";
+import type { KnowledgeArticle } from "@/lib/api/types/knowledge";
 import { cleanMetadataText, publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
@@ -70,7 +71,7 @@ export default async function KnowledgePage({
 
   if (article.status !== "approved") notFound();
 
-  let relatedArticles = [];
+  let relatedArticles: KnowledgeArticle[] = [];
   try {
     const related = await getRelatedKnowledge(knowledgeId);
     relatedArticles = related.items.filter((relatedArticle) => relatedArticle._id !== article._id);
