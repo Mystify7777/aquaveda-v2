@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import type {
@@ -9,7 +9,7 @@ import type {
   KnowledgeTaxonomyMetadata,
   KnowledgeTaxonomyTerm,
 } from "@/lib/api/types/knowledge";
-import type { LearnQueryState } from "@/lib/knowledge/discovery";
+import { learnHref, type LearnQueryState } from "@/lib/knowledge/discovery";
 
 interface LearnFilterControlsProps {
   metadata: KnowledgeTaxonomyMetadata;
@@ -25,10 +25,7 @@ export function LearnFilterControls({
   children,
 }: LearnFilterControlsProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const pathname = usePathname();
   const router = useRouter();
-  const searchParams = useSearchParams();
-
   const filters = state.filters;
   const activeCount =
     (filters.q ? 1 : 0) +
@@ -47,63 +44,79 @@ export function LearnFilterControls({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
-  function navigate(next: URLSearchParams) {
-    next.delete("page");
-    router.push(pathname + (next.toString() ? "?" + next.toString() : ""));
+  function navigate(next: LearnQueryState) {
+    router.push(learnHref(next));
     setMobileOpen(false);
   }
 
-  function setSingle(key: string, value: string | undefined) {
-    const next = new URLSearchParams(searchParams.toString());
-    if (value === undefined) next.delete(key);
-    else next.set(key, value);
-    navigate(next);
+  function setSingle(key: "category", value: string | undefined) {
+    navigate({
+      ...state,
+      page: 1,
+      filters: {
+        ...filters,
+        [key]: value,
+      },
+    });
   }
 
   function toggleRepeated(key: "topic" | "region", value: string) {
-    const next = new URLSearchParams(searchParams.toString());
-    const current = next.getAll(key);
-    next.delete(key);
+    const current = filters[key] ?? [];
+    const nextValues = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : current.concat(value);
 
-    if (current.includes(value)) {
-      for (const item of current) {
-        if (item !== value) next.append(key, item);
-      }
-    } else {
-      for (const item of current.concat(value)) next.append(key, item);
-    }
-
-    navigate(next);
+    navigate({
+      ...state,
+      page: 1,
+      filters: {
+        ...filters,
+        [key]: nextValues.length ? nextValues : undefined,
+      },
+    });
   }
 
-  function removeFilter(key: string, value?: string) {
-    const next = new URLSearchParams(searchParams.toString());
-
-    if (value === undefined) {
-      next.delete(key);
-    } else {
-      const remaining = next.getAll(key).filter((item) => item !== value);
-      next.delete(key);
-      for (const item of remaining) next.append(key, item);
+  function removeFilter(key: "q" | "category" | "topic" | "region", value?: string) {
+    if (key === "q" || key === "category") {
+      navigate({
+        ...state,
+        page: 1,
+        filters: {
+          ...filters,
+          [key]: undefined,
+        },
+      });
+      return;
     }
 
-    navigate(next);
+    const remaining = (filters[key] ?? []).filter((item) => item !== value);
+    navigate({
+      ...state,
+      page: 1,
+      filters: {
+        ...filters,
+        [key]: remaining.length ? remaining : undefined,
+      },
+    });
   }
 
   function clearAll() {
-    navigate(new URLSearchParams());
+    navigate({ ...state, page: 1, filters: {} });
   }
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const value = String(form.get("q") ?? "").trim();
-    const next = new URLSearchParams(searchParams.toString());
 
-    if (value) next.set("q", value);
-    else next.delete("q");
-
-    navigate(next);
+    navigate({
+      ...state,
+      page: 1,
+      filters: {
+        ...filters,
+        q: value || undefined,
+      },
+    });
   }
 
   const activeFilters = [
