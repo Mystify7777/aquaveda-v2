@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LearnFilterControls } from "@/components/knowledge/learn-filter-controls";
+import { LearnFilterControls } from "@/components/knowledge/learn-filter-controls";
 import { LearnWorkflowLinks } from "@/components/knowledge/learn-workflow-links";
 import { KnowledgeCard } from "@/components/knowledge/knowledge-card";
 import { Button } from "@/components/ui/button";
