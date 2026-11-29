@@ -1,6 +1,5 @@
 import type { PublicActor } from "./actor";
 import type { PaginationQuery } from "./pagination";
-import type { QueryParams } from "../config";
 
 export type KnowledgeStatus = "draft" | "pending_review" | "approved" | "rejected";
 
@@ -90,7 +89,7 @@ export interface ReviseKnowledgePayload {
 // --- Authenticated workflow reads (Issue #74) ---------------------------
 
 /** Query of GET /api/v1/knowledge/mine. The owner is the authenticated session, never a parameter. */
-export interface MyKnowledgeQuery extends PaginationQuery, QueryParams {
+export interface MyKnowledgeQuery extends PaginationQuery {
   status?: KnowledgeStatus;
 }
 
