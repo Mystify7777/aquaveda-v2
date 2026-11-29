@@ -31,8 +31,9 @@ export function KnowledgeCard({
 }: KnowledgeCardProps) {
   const activeCategories = new Set(taxonomy?.categories.map((term) => term.slug));
   const activeTopics = new Set(taxonomy?.topics.map((term) => term.slug));
-  const visibleTopics = article.topics.slice(0, MAX_VISIBLE_TOPICS);
-  const hiddenTopicCount = Math.max(article.topics.length - visibleTopics.length, 0);
+  const topics = article.topics ?? [];
+  const visibleTopics = topics.slice(0, MAX_VISIBLE_TOPICS);
+  const hiddenTopicCount = Math.max(topics.length - visibleTopics.length, 0);
 
   return (
     <Card className="hover:border-foreground/30 focus-within:border-foreground/30 transition-colors">
@@ -51,7 +52,7 @@ export function KnowledgeCard({
           {userTextPreview(article.body)}
         </p>
 
-        {(article.category || article.topics.length > 0) && (
+        {(article.category || topics.length > 0) && (
           <div className="flex flex-wrap items-center gap-2" aria-label="Article taxonomy">
             {article.category &&
               (learnState && activeCategories.has(article.category.slug) ? (
