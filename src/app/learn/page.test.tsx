@@ -4,10 +4,16 @@ import { render, screen } from "@testing-library/react";
 import LearnPage from "@/app/learn/page";
 import LearnLoading from "@/app/learn/loading";
 import { ApiError } from "@/lib/api/client";
-import type { KnowledgeArticle } from "@/lib/api/types/knowledge";
+import type { KnowledgeArticle, KnowledgeTaxonomyMetadata } from "@/lib/api/types/knowledge";
 
 const mockGetKnowledgeList = vi.fn();
 const mockGetKnowledgeTaxonomyMetadata = vi.fn();
+const validTaxonomy: KnowledgeTaxonomyMetadata = {
+  categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
+  topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
+  regions: [],
+  query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
+};
 vi.mock("@/lib/api/knowledge", () => ({ getKnowledgeList: (q: unknown) => mockGetKnowledgeList(q), getKnowledgeTaxonomyMetadata: () => mockGetKnowledgeTaxonomyMetadata() }));
 // Session-dependent links are covered by learn-workflow-links.test.tsx.
 vi.mock("@/components/knowledge/learn-workflow-links", () => ({ LearnWorkflowLinks: () => null }));
@@ -34,6 +40,7 @@ describe("/learn", () => {
   beforeEach(() => {
     mockGetKnowledgeList.mockReset();
     mockGetKnowledgeTaxonomyMetadata.mockReset();
+    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue(validTaxonomy);
   });
 
   it("lists articles as links to detail pages; requests the default page size without a status parameter", async () => {
@@ -50,19 +57,6 @@ describe("/learn", () => {
   });
 
   it("validates category and topic against taxonomy metadata only when those filters are present", async () => {
-    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue({
-      categories: [{ slug: "water_conservation", displayName: "Water Conservation" }],
-      topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
-      regions: [],
-      query: {
-        search: "q",
-        category: "category",
-        topic: "topic",
-        region: "region",
-        pagination: { page: "page", limit: "limit" },
-        repeatedValues: "topic=slug&topic=slug&region=key&region=key",
-      },
-    });
     mockGetKnowledgeList.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
 
     await renderPage();
@@ -79,19 +73,7 @@ describe("/learn", () => {
   });
 
   it("rejects unknown category and topic values before querying the article list", async () => {
-    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue({
-      categories: [],
-      topics: [],
-      regions: [],
-      query: {
-        search: "q",
-        category: "category",
-        topic: "topic",
-        region: "region",
-        pagination: { page: "page", limit: "limit" },
-        repeatedValues: "topic=slug&topic=slug&region=key&region=key",
-      },
-    });
+    mockGetKnowledgeTaxonomyMetadata.mockResolvedValue({ ...validTaxonomy, categories: [], topics: [] });
 
     await renderPage({ category: "retired", topic: ["unknown"] });
     expect(screen.getByRole("heading", { name: "Invalid Learn filters" })).toBeInTheDocument();
