@@ -32,9 +32,12 @@ export function LearnFilterControls({
   children,
 }: LearnFilterControlsProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [searchDraft, setSearchDraft] = React.useState(state.filters.q ?? "");
   const router = useRouter();
   const filters = state.filters;
+  const [searchDraft, setSearchDraft] = React.useState({
+    sourceQuery: filters.q,
+    value: filters.q ?? "",
+  });
   const mobileTriggerRef = React.useRef<HTMLButtonElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const dialogDescriptionId = React.useId();
@@ -44,9 +47,10 @@ export function LearnFilterControls({
     (filters.topic?.length ?? 0) +
     (filters.region?.length ?? 0);
 
-  React.useEffect(() => {
-    setSearchDraft(filters.q ?? "");
-  }, [filters.q]);
+  const currentSearchDraft =
+    searchDraft.sourceQuery === filters.q
+      ? searchDraft.value
+      : (filters.q ?? "");
 
   function navigate(next: LearnQueryState) {
     router.push(learnHref(next));
@@ -113,7 +117,7 @@ export function LearnFilterControls({
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = searchDraft.trim();
+    const value = currentSearchDraft.trim();
 
     navigate({
       ...state,
@@ -174,8 +178,13 @@ export function LearnFilterControls({
             id="learn-search"
             name="q"
             type="search"
-            value={searchDraft}
-            onChange={(event) => setSearchDraft(event.target.value)}
+            value={currentSearchDraft}
+            onChange={(event) =>
+              setSearchDraft({
+                sourceQuery: filters.q,
+                value: event.target.value,
+              })
+            }
             placeholder="Search articles"
             className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
