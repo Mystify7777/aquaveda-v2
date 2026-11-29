@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LearnFilterControls } from "@/components/knowledge/learn-filter-controls";
 import { LearnWorkflowLinks } from "@/components/knowledge/learn-workflow-links";
 import { KnowledgeCard } from "@/components/knowledge/knowledge-card";
 import { Button } from "@/components/ui/button";
@@ -48,22 +49,21 @@ export default async function LearnPage({
   const parsed = parseLearnQuery(raw);
 
   let invalid = [...parsed.invalid];
+  let metadata;
 
-  if (parsed.state.filters.category !== undefined || parsed.state.filters.topic?.length) {
-    try {
-      const metadata = await getKnowledgeTaxonomyMetadata();
-      invalid = [...invalid, ...validateLearnTaxonomy(parsed.state.filters, metadata)];
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      return (
-        <Shell>
-          <LoadError
-            message={loadErrorMessage(error, "Learn filters")}
-            retryHref={learnHref(parsed.state)}
-          />
-        </Shell>
-      );
-    }
+  try {
+    metadata = await getKnowledgeTaxonomyMetadata();
+    invalid = [...invalid, ...validateLearnTaxonomy(parsed.state.filters, metadata)];
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return (
+      <Shell>
+        <LoadError
+          message={loadErrorMessage(error, "Learn filters")}
+          retryHref={learnHref(parsed.state)}
+        />
+      </Shell>
+    );
   }
   if (invalid.length > 0) {
     return (
@@ -100,46 +100,52 @@ export default async function LearnPage({
 
   return (
     <Shell>
-      {result.items.length === 0 ? (
-        result.total > 0 ? (
-          <EmptyState
-            title="No articles on this page"
-            description="This page is past the last page of articles."
-            action={
-              <Button asChild variant="outline">
-                <Link href={learnHref({ ...parsed.state, page: 1 })}>Back to first page</Link>
-              </Button>
-            }
-          />
+      <LearnFilterControls
+        metadata={metadata}
+        state={parsed.state}
+        resultCount={result.total}
+      >
+        {result.items.length === 0 ? (
+          result.total > 0 ? (
+            <EmptyState
+              title="No articles on this page"
+              description="This page is past the last page of articles."
+              action={
+                <Button asChild variant="outline">
+                  <Link href={learnHref({ ...parsed.state, page: 1 })}>Back to first page</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No articles match these filters"
+              description="Try fewer or different filters, or clear the current Learn filters."
+              action={
+                <Button asChild variant="outline">
+                  <Link href="/learn">Clear filters</Link>
+                </Button>
+              }
+            />
+          )
         ) : (
-          <EmptyState
-            title="No articles match these filters"
-            description="Try fewer or different filters, or clear the current Learn filters."
-            action={
-              <Button asChild variant="outline">
-                <Link href="/learn">Clear filters</Link>
-              </Button>
-            }
-          />
-        )
-      ) : (
-        <>
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {result.items.map((article) => (
-              <li key={article._id}>
-                <KnowledgeCard article={article} />
-              </li>
-            ))}
-          </ul>
-          <PaginationNav
-            page={result.page}
-            totalPages={result.totalPages}
-            basePath="/learn"
-            label="Article pages"
-            params={Object.keys(params).length ? params : undefined}
-          />
-        </>
-      )}
+          <>
+            <ul className="grid gap-4 sm:grid-cols-2">
+              {result.items.map((article) => (
+                <li key={article._id}>
+                  <KnowledgeCard article={article} />
+                </li>
+              ))}
+            </ul>
+            <PaginationNav
+              page={result.page}
+              totalPages={result.totalPages}
+              basePath="/learn"
+              label="Article pages"
+              params={Object.keys(params).length ? params : undefined}
+            />
+          </>
+        )}
+      </LearnFilterControls>
     </Shell>
   );
 }
