@@ -14,6 +14,7 @@ export interface KnowledgeReviewHistoryEntry {
 export interface KnowledgeTaxonomyRef {
   slug: string;
   displayName: string;
+  status?: "ACTIVE" | "RETIRED";
 }
 
 export interface KnowledgeArticle {
