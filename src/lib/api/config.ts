@@ -12,7 +12,7 @@ function isReadonlyStringArray(value: QueryParamValue): value is readonly string
 }
 
 export function getApiBaseUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_API_URL || DEFAULT_DEV_API_URL;
+  return raw.replace(/\/+$/, "");
   return raw.replace(/\\/+$/, "");
 }
 
