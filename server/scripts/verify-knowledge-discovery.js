@@ -5,6 +5,7 @@ import { Knowledge } from "../src/models/Knowledge.js";
 import {
   buildApprovedKnowledgeFilter,
   buildApprovedKnowledgeSort,
+  buildRelatedKnowledgePipeline,
 } from "../src/services/knowledge.service.js";
 
 const PAGE_SIZE = 20;
@@ -46,6 +47,25 @@ function summarizePlan(plan) {
     indexes: [...indexes],
     blockingSortStages: [...blockingSortStages],
     hasCollectionScan: stages.includes("COLLSCAN"),
+  };
+}
+
+async function measureRelated(source) {
+  const pipeline = buildRelatedKnowledgePipeline(source, PAGE_SIZE);
+  const startedAt = performance.now();
+  const explanation = await Knowledge.aggregate(pipeline).explain("executionStats");
+  const elapsedMs = performance.now() - startedAt;
+  const stats = explanation.executionStats;
+
+  return {
+    name: "related-knowledge",
+    sourceId: String(source._id),
+    query: { pipeline, limit: PAGE_SIZE },
+    elapsedMs: Number(elapsedMs.toFixed(3)),
+    nReturned: stats.nReturned,
+    totalKeysExamined: stats.totalKeysExamined,
+    totalDocsExamined: stats.totalDocsExamined,
+    winningPlan: summarizePlan(explanation.queryPlanner?.winningPlan),
   };
 }
 
@@ -100,11 +120,22 @@ try {
     results.push(await measure(scenario.name, scenario.options));
   }
 
+  const relatedSource = await Knowledge.findOne({
+    status: "approved",
+    $or: [
+      { category: { $in: ["water_conservation", "water_supply", "water_quality", "groundwater", "wastewater_sanitation", "agriculture_irrigation", "flood_drainage", "water_governance", "community_practice", "other"] } },
+      { topics: { $in: ["water_reuse", "efficient_irrigation", "rainwater_harvesting", "sustainable_water_management", "groundwater_recharge", "water_quality_monitoring", "water_treatment", "wastewater_reuse", "sanitation", "stormwater_management", "water_distribution_networks", "water_rights", "community_water_management", "drought_management"] } },
+    ],
+  }).select("_id category topics regionKey").lean();
+
+  const related = relatedSource ? await measureRelated(relatedSource) : null;
+
   console.log(JSON.stringify({
     measuredAt: new Date().toISOString(),
     dataset: { totalKnowledge, approvedKnowledge },
     pageSize: PAGE_SIZE,
     results,
+    related,
     interpretation: {
       approvedOnly: results.every((result) => result.query.filter.status === "approved"),
       sharedProductionFilterBuilder: true,
