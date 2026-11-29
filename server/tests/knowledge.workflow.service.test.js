@@ -99,7 +99,7 @@ describe("listMyKnowledge", () => {
     await draftOf(me);
     const [item] = (await listMyKnowledge(me)).items;
     assert.deepEqual(Object.keys(item).sort(), [
-      "_id", "author", "createdAt", "region", "status", "title", "updatedAt",
+      "_id", "author", "createdAt", "region", "status", "title", "topics", "updatedAt",
     ]);
     assert.deepEqual(Object.keys(item.author).sort(), ["_id", "name", "role"]);
     assert.equal(item.author.name, "Asha");
