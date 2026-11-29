@@ -697,6 +697,120 @@ export async function getKnowledgeTaxonomyMetadata() {
   };
 }
 
+const RELATED_KNOWLEDGE_DEFAULT_LIMIT = 5;
+const RELATED_KNOWLEDGE_MAX_LIMIT = 20;
+
+function getActiveTaxonomySlugs() {
+  return {
+    categories: getActiveCategories().map(({ slug }) => slug),
+    topics: getActiveTopics().map(({ slug }) => slug),
+  };
+}
+
+/**
+ * Build the deterministic related-Knowledge aggregation pipeline.
+ *
+ * Eligibility is reduced before score computation so MongoDB can use the
+ * approved Category/Topic indexes. Scoring then happens entirely from
+ * persisted canonical taxonomy identities and regionKey values.
+ */
+export function buildRelatedKnowledgePipeline(source, limit = RELATED_KNOWLEDGE_DEFAULT_LIMIT) {
+  const { categories: activeCategories, topics: activeTopics } = getActiveTaxonomySlugs();
+  const sourceCategory =
+    typeof source?.category === "string" && activeCategories.includes(source.category)
+      ? source.category
+      : null;
+  const sourceTopics = Array.isArray(source?.topics)
+    ? [...new Set(source.topics.filter((topic) => activeTopics.includes(topic)))]
+    : [];
+  const sourceRegionKey =
+    typeof source?.regionKey === "string" && source.regionKey.length > 0
+      ? source.regionKey
+      : null;
+
+  const categoryScore = sourceCategory
+    ? { $cond: [{ $eq: ["$category", sourceCategory] }, 4, 0] }
+    : 0;
+  const topicScore = sourceTopics.length
+    ? {
+        $min: [
+          6,
+          {
+            $multiply: [
+              2,
+              { $size: { $setIntersection: [{ $ifNull: ["$topics", []] }, sourceTopics] } },
+            ],
+          },
+        ],
+      }
+    : 0;
+  const regionScore = sourceRegionKey
+    ? { $cond: [{ $eq: ["$regionKey", sourceRegionKey] }, 1, 0] }
+    : 0;
+
+  return [
+    {
+      $match: {
+        status: "approved",
+        _id: { $ne: source._id },
+        $or: [
+          { category: { $in: activeCategories } },
+          { topics: { $in: activeTopics } },
+        ],
+      },
+    },
+    {
+      $set: {
+        relatedScore: { $add: [categoryScore, topicScore, regionScore] },
+      },
+    },
+    { $match: { relatedScore: { $gt: 0 } } },
+    { $sort: { relatedScore: -1, updatedAt: -1, _id: 1 } },
+    { $limit: limit },
+  ];
+}
+
+/**
+ * getRelatedKnowledge(knowledgeId, {limit}) — public, deterministic related
+ * Knowledge query, Issue #237.
+ *
+ * The source must itself be approved. Candidate eligibility, scoring,
+ * ordering, and the result bound are owned entirely by this service.
+ */
+export async function getRelatedKnowledge(
+  knowledgeId,
+  { limit = RELATED_KNOWLEDGE_DEFAULT_LIMIT } = {},
+) {
+  let source;
+  try {
+    source = await Knowledge.findOne({ _id: knowledgeId, status: "approved" })
+      .select("_id category topics regionKey")
+      .lean();
+  } catch (err) {
+    throw wrapMongooseValidationError(err);
+  }
+
+  if (!source) {
+    throw notFound(`Knowledge ${knowledgeId} not found`);
+  }
+
+  const boundedLimit = Math.min(
+    RELATED_KNOWLEDGE_MAX_LIMIT,
+    Math.max(1, Number.isInteger(limit) ? limit : RELATED_KNOWLEDGE_DEFAULT_LIMIT),
+  );
+
+  const related = await Knowledge.aggregate(
+    buildRelatedKnowledgePipeline(source, boundedLimit),
+  );
+
+  await Knowledge.populate(related, {
+    path: "author",
+    select: PUBLIC_ACTOR_FIELDS,
+  });
+
+  return related;
+}
+
 /**
  * getApprovedKnowledgeById(knowledgeId) — public, Issue #48.
  *
