@@ -13,6 +13,7 @@ import type {
   WorkflowKnowledgeSummary,
   KnowledgeLifecycleResult,
   KnowledgeTaxonomyMetadata,
+  RelatedKnowledgeResponse,
 } from "./types/knowledge";
 
 export function getKnowledgeList(query?: KnowledgeListQuery) {
@@ -26,6 +27,13 @@ export function getKnowledgeArticle(knowledgeId: string) {
   return apiRequest<KnowledgeArticle>(
     buildApiUrl(`/api/v1/knowledge/${knowledgeId}`),
     { cache: "no-store" },
+  );
+}
+
+export function getRelatedKnowledge(knowledgeId: string, init?: { signal?: AbortSignal }) {
+  return apiRequest<RelatedKnowledgeResponse>(
+    buildApiUrl(`/api/v1/knowledge/${encodeURIComponent(knowledgeId)}/related`),
+    { cache: "no-store", signal: init?.signal },
   );
 }
 
