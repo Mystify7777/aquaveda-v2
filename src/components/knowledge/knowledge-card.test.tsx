@@ -18,7 +18,7 @@ const taxonomy: KnowledgeTaxonomyMetadata = {
     { slug: "rainwater_harvesting", displayName: "Rainwater Harvesting" },
     { slug: "groundwater", displayName: "Groundwater" },
   ],
-  regions: [{ slug: "bihar", displayName: "Bihar" }],
+  regions: [{ key: "bihar", displayName: "Bihar" }],
   query: {
     search: "q",
     category: "category",
