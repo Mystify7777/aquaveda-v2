@@ -123,12 +123,6 @@ export function KnowledgeDraftForm() {
       setFailure({ kind: "validation", message: "Choose only active Category and Topic values." });
       return;
     }
-    if (!result.ok) {
-      setFieldErrors(result.errors);
-      const first = FIELD_ORDER.find((f) => result.errors[f]);
-      if (first) fieldRefs.current[first]?.focus();
-      return;
-    }
     setFieldErrors({});
 
     inFlight.current = true;
