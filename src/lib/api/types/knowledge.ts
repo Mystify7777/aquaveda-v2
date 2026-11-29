@@ -127,3 +127,9 @@ export interface WorkflowKnowledge extends WorkflowKnowledgeSummary {
   body: string;
   reviewHistory: WorkflowReviewEntry[];
 }
+
+
+/** Response from GET /api/v1/knowledge/:id/related (Issue #237). */
+export interface RelatedKnowledgeResponse {
+  items: KnowledgeArticle[];
+}
