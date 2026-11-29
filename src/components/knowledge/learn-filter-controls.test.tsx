@@ -178,7 +178,7 @@ describe("LearnFilterControls", () => {
     trigger.focus();
     fireEvent.click(trigger);
 
-    const dialog = await screen.findByRole("dialog", { name: "Filters" });
+    const dialog = (await screen.findByRole("dialog", { name: "Filters" })) as HTMLElement;
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Done" })).toBeInTheDocument();
 
