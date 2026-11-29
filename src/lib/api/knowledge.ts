@@ -1,6 +1,5 @@
 import { apiRequest } from "./client";
 import { buildApiUrl } from "./config";
-import type { QueryParams } from "./config";
 import type { PaginatedResponse } from "./types/pagination";
 import type {
   CreatedKnowledgeDraft,
@@ -75,7 +74,7 @@ export function reviseKnowledge(knowledgeId: string, payload: ReviseKnowledgePay
 
 export function getMyKnowledge(query?: MyKnowledgeQuery, init?: { signal?: AbortSignal }) {
   return apiRequest<PaginatedResponse<WorkflowKnowledgeSummary>>(
-    buildApiUrl("/api/v1/knowledge/mine", query as QueryParams),
+    buildApiUrl("/api/v1/knowledge/mine", query),
     { cache: "no-store", signal: init?.signal },
   );
 }
