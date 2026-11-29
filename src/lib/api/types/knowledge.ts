@@ -22,7 +22,7 @@ export interface KnowledgeArticle {
   body: string;
   region: string;
   category?: KnowledgeTaxonomyRef;
-  topics: KnowledgeTaxonomyRef[];
+  topics?: KnowledgeTaxonomyRef[];
   status: KnowledgeStatus;
   author: PublicActor;
   reviewHistory: KnowledgeReviewHistoryEntry[];
