@@ -6,10 +6,11 @@ import { Suspense } from "react";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { DiscussionComposer } from "@/components/comments/discussion-actions";
 import { KnowledgeArticleView } from "@/components/knowledge/knowledge-article";
+import { RelatedKnowledgeSection } from "@/components/knowledge/related-knowledge-section";
 import { LoadError, loadErrorMessage } from "@/components/ui/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
-import { getKnowledgeArticle } from "@/lib/api/knowledge";
+import { getKnowledgeArticle, getRelatedKnowledge } from "@/lib/api/knowledge";
 import { cleanMetadataText, publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
@@ -69,9 +70,19 @@ export default async function KnowledgePage({
 
   if (article.status !== "approved") notFound();
 
+  let relatedArticles = [];
+  try {
+    const related = await getRelatedKnowledge(knowledgeId);
+    relatedArticles = related.items.filter((relatedArticle) => relatedArticle._id !== article._id);
+  } catch {
+    // Related knowledge is additive to the article detail. A transient
+    // recommendation failure must not take the reviewed article offline.
+  }
+
   return (
     <Shell>
       <KnowledgeArticleView article={article} />
+      <RelatedKnowledgeSection articles={relatedArticles} />
       <section aria-labelledby="discussion-heading" className="space-y-4 border-t pt-6">
         <h2 id="discussion-heading" className="font-display text-xl font-semibold">
           Discussion
