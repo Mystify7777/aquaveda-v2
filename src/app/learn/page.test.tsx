@@ -34,6 +34,8 @@ function article(n: number): KnowledgeArticle {
     reviewHistory: [],
     createdAt: "2026-03-05T10:00:00.000Z",
     updatedAt: "2026-03-05T10:00:00.000Z",
+    category: { slug: "water_conservation", displayName: "Water Conservation" },
+    topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
   };
 }
 
@@ -61,6 +63,21 @@ describe("/learn", () => {
     expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve|reject|review/i })).not.toBeInTheDocument();
+  });
+
+  it("renders canonical taxonomy labels and navigates through the shared Learn URL state", async () => {
+    mockGetKnowledgeList.mockResolvedValue({ items: [article(1)], page: 2, limit: 10, total: 1, totalPages: 1 });
+
+    await renderPage({ q: "reuse", category: "water_quality", region: "bihar", page: "2", limit: "10" });
+
+    expect(screen.getByRole("link", { name: "Water Conservation" })).toHaveAttribute(
+      "href",
+      "/learn?q=reuse&category=water_conservation&region=bihar&limit=10",
+    );
+    expect(screen.getByRole("link", { name: "Water Reuse" })).toHaveAttribute(
+      "href",
+      "/learn?q=reuse&category=water_quality&topic=water_reuse&region=bihar&limit=10",
+    );
   });
 
   it("loads taxonomy metadata for the discovery controls and validates active filters", async () => {
