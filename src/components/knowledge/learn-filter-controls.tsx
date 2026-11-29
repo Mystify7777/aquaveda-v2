@@ -44,9 +44,9 @@ export function LearnFilterControls({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
-  function navigate(next: LearnQueryState) {
+  function navigate(next: LearnQueryState, closeMobile = false) {
     router.push(learnHref(next));
-    setMobileOpen(false);
+    if (closeMobile) setMobileOpen(false);
   }
 
   function setSingle(key: "category", value: string | undefined) {
@@ -101,7 +101,7 @@ export function LearnFilterControls({
   }
 
   function clearAll() {
-    navigate({ ...state, page: 1, filters: {} });
+    navigate({ ...state, page: 1, filters: {} }, true);
   }
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
