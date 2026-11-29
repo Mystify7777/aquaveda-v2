@@ -43,7 +43,7 @@ export function LearnFilterControls({
 
   React.useEffect(() => {
     setSearchDraft(filters.q ?? "");
-  }, [filters.q, state.page, state.limit, filters.category, filters.topic, filters.region]);
+  }, [filters.q]);
 
   function navigate(next: LearnQueryState) {
     router.push(learnHref(next));
