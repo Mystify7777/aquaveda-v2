@@ -77,7 +77,7 @@ export function KnowledgeCard({
                   key={topic.slug}
                   href={taxonomyHref(learnState, {
                     ...learnState.filters,
-                    topic: [topic.slug],
+                    topic: [...new Set([...(learnState.filters.topic ?? []), topic.slug])],
                   })}
                   className="text-muted-foreground hover:text-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium hover:border-foreground/50 focus-visible:ring-ring outline-none focus-visible:ring-2"
                 >
