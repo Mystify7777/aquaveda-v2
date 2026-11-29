@@ -73,8 +73,13 @@ describe("parseLearnQuery", () => {
       "q",
       "category",
       "topic",
+      "topic",
       "region",
     ]);
+    expect(parsed.invalid).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: "topic", value: "", message: "topic must not contain empty values" }),
+      expect.objectContaining({ key: "topic", value: " water_reuse ", message: "topic values must be canonical and must not contain surrounding whitespace" }),
+    ]));
   });
 
   it("round-trips repeated values deterministically", () => {
@@ -159,6 +164,24 @@ describe("parseLearnQuery", () => {
       region: ["bihar", "jharkhand"],
       page: 2,
       limit: 10,
+    });
+  });
+
+  it("canonicalizes repeated facets at the API query boundary, including direct callers", () => {
+    const state = {
+      filters: {
+        topic: ["water_reuse", "rainwater_harvesting", "water_reuse"],
+        region: ["jharkhand", "bihar", "jharkhand"],
+      },
+      page: 1,
+      limit: 20,
+    };
+
+    expect(toKnowledgeListQuery(state)).toEqual({
+      page: 1,
+      limit: 20,
+      topic: ["rainwater_harvesting", "water_reuse"],
+      region: ["bihar", "jharkhand"],
     });
   });
 
