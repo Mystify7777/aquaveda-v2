@@ -8,16 +8,24 @@ import { KnowledgeDraftForm } from "@/components/knowledge/knowledge-draft-form"
 import { ApiError } from "@/lib/api/client";
 
 const mockCreateKnowledge = vi.fn();
+const mockGetTaxonomy = vi.fn();
 const mockUseAuth = vi.fn();
 
-vi.mock("@/lib/api/knowledge", () => ({ createKnowledge: (p: unknown) => mockCreateKnowledge(p) }));
+vi.mock("@/lib/api/knowledge", () => ({ createKnowledge: (p: unknown) => mockCreateKnowledge(p), getKnowledgeTaxonomyMetadata: () => mockGetTaxonomy() }));
 vi.mock("@/components/providers/auth-provider", () => ({ useAuth: () => mockUseAuth() }));
 
 const CREATED = { _id: "k1", title: "Drip irrigation", status: "draft" };
+const TAXONOMY = {
+  categories: [{ slug: "water_conservation", displayName: "Water conservation" }],
+  topics: [{ slug: "water_reuse", displayName: "Water reuse" }],
+  regions: [],
+  query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
+};
 
 async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/^title/i), "Drip irrigation");
   await user.type(screen.getByLabelText(/^body/i), "Steps to set it up");
+  await user.selectOptions(screen.getByLabelText("Category"), "water_conservation");
 }
 
 const submit = () => screen.getByRole("button", { name: "Save draft" });
@@ -25,6 +33,8 @@ const submit = () => screen.getByRole("button", { name: "Save draft" });
 describe("KnowledgeDraftForm", () => {
   beforeEach(() => {
     mockCreateKnowledge.mockReset();
+    mockGetTaxonomy.mockReset();
+    mockGetTaxonomy.mockResolvedValue(TAXONOMY);
     mockUseAuth.mockReturnValue({ status: "authenticated" });
   });
 
@@ -32,7 +42,7 @@ describe("KnowledgeDraftForm", () => {
     render(<KnowledgeDraftForm />);
     expect(screen.getByLabelText(/^title/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^body/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/region/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/region/i)).toBeInTheDocument();
     expect(submit()).toBeEnabled();
   });
 
@@ -54,7 +64,7 @@ describe("KnowledgeDraftForm", () => {
     await fill(user);
     await user.click(submit());
     expect(mockCreateKnowledge).toHaveBeenCalledTimes(1);
-    expect(mockCreateKnowledge).toHaveBeenCalledWith({ title: "Drip irrigation", body: "Steps to set it up" });
+    expect(mockCreateKnowledge).toHaveBeenCalledWith({ title: "Drip irrigation", body: "Steps to set it up", category: "water_conservation", topics: [], region: "" });
     expect(await screen.findByText("Draft saved")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/not been submitted for review/i);
     await user.click(screen.getByRole("button", { name: "Write another" }));
