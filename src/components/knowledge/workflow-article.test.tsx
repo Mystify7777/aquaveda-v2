@@ -11,6 +11,7 @@ const mockSubmit = vi.fn();
 const mockApprove = vi.fn();
 const mockReject = vi.fn();
 const mockRevise = vi.fn();
+const mockGetTaxonomy = vi.fn();
 const mockUseAuth = vi.fn();
 
 vi.mock("@/lib/api/knowledge", () => ({
@@ -19,11 +20,18 @@ vi.mock("@/lib/api/knowledge", () => ({
   approveKnowledge: (id: string) => mockApprove(id),
   rejectKnowledge: (id: string, f: string) => mockReject(id, f),
   reviseKnowledge: (id: string, p: unknown) => mockRevise(id, p),
+  getKnowledgeTaxonomyMetadata: () => mockGetTaxonomy(),
 }));
 vi.mock("@/components/providers/auth-provider", () => ({ useAuth: () => mockUseAuth() }));
 
 const AUTHOR = { _id: "u-author", name: "Asha", role: "USER" as const };
 const REVIEWER = { _id: "u-rev", name: "Ravi", role: "EXPERT" as const };
+const TAXONOMY = {
+  categories: [{ slug: "water_conservation", displayName: "Water conservation" }],
+  topics: [{ slug: "water_reuse", displayName: "Water reuse" }],
+  regions: [],
+  query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
+};
 
 function article(over: Partial<WorkflowKnowledge> = {}): WorkflowKnowledge {
   return {
@@ -34,6 +42,8 @@ function article(over: Partial<WorkflowKnowledge> = {}): WorkflowKnowledge {
     status: "draft",
     author: AUTHOR,
     reviewHistory: [],
+    category: { slug: "water_conservation", displayName: "Water conservation", status: "ACTIVE" },
+    topics: [{ slug: "water_reuse", displayName: "Water reuse", status: "ACTIVE" }],
     createdAt: "2026-03-05T10:00:00.000Z",
     updatedAt: "2026-03-06T10:00:00.000Z",
     ...over,
@@ -51,8 +61,9 @@ const load = async (a: WorkflowKnowledge) => {
 
 describe("WorkflowArticle — rendering the workflow DTO", () => {
   beforeEach(() => {
-    [mockGet, mockSubmit, mockApprove, mockReject, mockRevise, mockUseAuth].forEach((m) => m.mockReset());
+    [mockGet, mockSubmit, mockApprove, mockReject, mockRevise, mockGetTaxonomy, mockUseAuth].forEach((m) => m.mockReset());
     asAuthor();
+    mockGetTaxonomy.mockResolvedValue(TAXONOMY);
   });
 
   it("shows a loading status first, then title, status, author, dates and body", async () => {
@@ -361,7 +372,7 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
     await user.type(screen.getByLabelText("Body"), "Better body");
     await user.click(screen.getByRole("button", { name: "Save revision" }));
 
-    expect(mockRevise).toHaveBeenCalledWith("k1", { title: "Better title", body: "Better body" });
+    expect(mockRevise).toHaveBeenCalledWith("k1", { title: "Better title", body: "Better body", category: "water_conservation", topics: ["water_reuse"] });
     expect(await screen.findByRole("heading", { level: 1, name: "Better title" })).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(controls()).toEqual(["Submit for review"]);

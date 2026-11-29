@@ -8,18 +8,28 @@ import { ApiError } from "@/lib/api/client";
 
 const mockSubmit = vi.fn();
 const mockCreate = vi.fn();
+const mockGetTaxonomy = vi.fn();
 vi.mock("@/lib/api/knowledge", () => ({
   submitKnowledge: (id: string) => mockSubmit(id),
   createKnowledge: (p: unknown) => mockCreate(p),
+  getKnowledgeTaxonomyMetadata: () => mockGetTaxonomy(),
 }));
 
 const SUBMITTED = { _id: "k1", title: "Drip irrigation", status: "pending_review" };
+const TAXONOMY = {
+  categories: [{ slug: "water_conservation", displayName: "Water conservation" }],
+  topics: [],
+  regions: [],
+  query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
+};
 const btn = () => screen.getByRole("button", { name: "Submit for review" });
 
 describe("KnowledgeSubmitAction", () => {
   beforeEach(() => {
     mockSubmit.mockReset();
     mockCreate.mockReset();
+    mockGetTaxonomy.mockReset();
+    mockGetTaxonomy.mockResolvedValue(TAXONOMY);
   });
 
   it("submits the given id and reports the result", async () => {
@@ -73,6 +83,7 @@ describe("KnowledgeSubmitAction", () => {
     render(<KnowledgeDraftForm />);
     await user.type(screen.getByLabelText(/^title/i), "Drip irrigation");
     await user.type(screen.getByLabelText(/^body/i), "Steps");
+    await user.selectOptions(screen.getByLabelText("Category"), "water_conservation");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByText(/has not been submitted for review/i)).toBeInTheDocument();
     await user.click(btn());

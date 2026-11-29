@@ -7,8 +7,9 @@ import { KnowledgeFormField as Field } from "@/components/knowledge/knowledge-fo
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { reviseKnowledge } from "@/lib/api/knowledge";
-import type { KnowledgeLifecycleResult } from "@/lib/api/types/knowledge";
+import { getKnowledgeTaxonomyMetadata, reviseKnowledge } from "@/lib/api/knowledge";
+import type { KnowledgeLifecycleResult, KnowledgeTaxonomyMetadata, KnowledgeTaxonomyRef } from "@/lib/api/types/knowledge";
+import { KnowledgeTaxonomyFields } from "@/components/knowledge/knowledge-taxonomy-fields";
 import { toActionFailure, type ActionFailure } from "@/lib/knowledge/action-failure";
 import {
   validateKnowledgeDraft,
@@ -17,7 +18,7 @@ import {
   type KnowledgeDraftValues,
 } from "@/lib/knowledge/draft-validation";
 
-const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body"];
+const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category"];
 
 /**
  * rejected -> draft (POST /knowledge/:id/revise), prefilled with the
@@ -28,17 +29,37 @@ const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body"];
 export function KnowledgeReviseForm({
   knowledgeId,
   initial,
+  existingCategory,
+  existingTopics = [],
   onRevised,
 }: {
   knowledgeId: string;
   initial: KnowledgeDraftValues;
+  existingCategory?: KnowledgeTaxonomyRef;
+  existingTopics?: KnowledgeTaxonomyRef[];
   onRevised: (result: KnowledgeLifecycleResult) => void;
 }) {
   const [values, setValues] = React.useState<KnowledgeDraftValues>(initial);
   const [fieldErrors, setFieldErrors] = React.useState<KnowledgeDraftErrors>({});
   const [failure, setFailure] = React.useState<ActionFailure | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [metadata, setMetadata] = React.useState<KnowledgeTaxonomyMetadata | null>(null);
+  const [metadataError, setMetadataError] = React.useState<string | null>(null);
   const inFlight = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    getKnowledgeTaxonomyMetadata()
+      .then((value) => {
+        if (!cancelled) setMetadata(value);
+      })
+      .catch(() => {
+        if (!cancelled) setMetadataError("We could not load the active Knowledge taxonomy. Try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const fieldRefs = React.useRef<Partial<Record<KnowledgeDraftField, HTMLElement | null>>>({});
 
   function setField(field: KnowledgeDraftField, value: string) {
@@ -51,11 +72,22 @@ export function KnowledgeReviseForm({
     if (inFlight.current) return;
 
     setFailure(null);
+    if (!metadata) {
+      setMetadataError("The active Knowledge taxonomy is not available yet. Try again.");
+      return;
+    }
     const result = validateKnowledgeDraft(values);
     if (!result.ok) {
       setFieldErrors(result.errors);
       const first = FIELD_ORDER.find((f) => result.errors[f]);
       if (first) fieldRefs.current[first]?.focus();
+      return;
+    }
+
+    const activeTopics = new Set(metadata.topics.map((term) => term.slug));
+    const activeCategory = metadata.categories.some((term) => term.slug === values.category);
+    if (!activeCategory || values.topics.some((topic) => !activeTopics.has(topic))) {
+      setFailure({ kind: "other", message: "Replace retired taxonomy values with active Category and Topic selections." });
       return;
     }
     setFieldErrors({});
@@ -81,6 +113,11 @@ export function KnowledgeReviseForm({
         Saving your changes returns the article to draft, so you can submit it for review again.
       </p>
       <form onSubmit={handleSubmit} noValidate aria-busy={pending} className="space-y-4">
+        {metadataError && (
+          <div role="alert" className="text-destructive border-destructive/30 bg-destructive/5 rounded-md border p-3 text-sm">
+            {metadataError}
+          </div>
+        )}
         {failure && (
           <div
             role="alert"
@@ -95,6 +132,20 @@ export function KnowledgeReviseForm({
           </div>
         )}
         <fieldset disabled={pending} className="space-y-4">
+          {metadata && (
+            <KnowledgeTaxonomyFields
+              metadata={metadata}
+              category={values.category}
+              topics={values.topics}
+              region={values.region}
+              onCategoryChange={(value) => setValues((current) => ({ ...current, category: value }))}
+              onTopicsChange={(values) => setValues((current) => ({ ...current, topics: values }))}
+              onRegionChange={(value) => setValues((current) => ({ ...current, region: value }))}
+              existingCategory={existingCategory}
+              existingTopics={existingTopics}
+              disabled={pending}
+            />
+          )}
           <Field id="revise-title" label="Title" error={fieldErrors.title}>
             <Input
               id="revise-title"

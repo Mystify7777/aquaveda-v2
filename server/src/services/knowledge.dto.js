@@ -42,9 +42,18 @@ export function toWorkflowKnowledgeSummaryDTO(doc) {
 
 /** Full workflow article, for the detail read. */
 export function toWorkflowKnowledgeDTO(doc) {
+  const category = getCategory(doc.category);
+  const topics = (doc.topics ?? [])
+    .map(getTopic)
+    .filter(Boolean)
+    .map(({ slug, displayName, status }) => ({ slug, displayName, status }));
+
   return {
     ...toSummary(doc),
-    category: doc.category,
+    ...(category
+      ? { category: { slug: category.slug, displayName: category.displayName, status: category.status } }
+      : {}),
+    topics,
     body: doc.body,
     reviewHistory: (doc.reviewHistory ?? []).map((entry) => ({
       decision: entry.decision,
