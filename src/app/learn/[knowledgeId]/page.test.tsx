@@ -7,7 +7,11 @@ import { ApiError } from "@/lib/api/client";
 import type { KnowledgeArticle } from "@/lib/api/types/knowledge";
 
 const mockGetArticle = vi.fn();
-vi.mock("@/lib/api/knowledge", () => ({ getKnowledgeArticle: (id: string) => mockGetArticle(id) }));
+const mockGetRelated = vi.fn();
+vi.mock("@/lib/api/knowledge", () => ({
+  getKnowledgeArticle: (id: string) => mockGetArticle(id),
+  getRelatedKnowledge: (id: string) => mockGetRelated(id),
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -45,10 +49,12 @@ const call = (id = "k1") => KnowledgePage({ params: Promise.resolve({ knowledgeI
 describe("/learn/[knowledgeId]", () => {
   beforeEach(() => {
     mockGetArticle.mockReset();
+    mockGetRelated.mockReset();
   });
 
   it("renders the approved article with author, dates and body", async () => {
     mockGetArticle.mockResolvedValue(ARTICLE);
+    mockGetRelated.mockResolvedValue({ items: [] });
     render(await call());
     expect(mockGetArticle).toHaveBeenCalledWith("k1");
     expect(screen.getByRole("heading", { level: 1, name: "Drip irrigation" })).toBeInTheDocument();
