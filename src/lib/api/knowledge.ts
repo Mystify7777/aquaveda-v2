@@ -81,7 +81,7 @@ export function getMyKnowledge(query?: MyKnowledgeQuery, init?: { signal?: Abort
 
 export function getReviewQueue(query?: ReviewQueueQuery, init?: { signal?: AbortSignal }) {
   return apiRequest<PaginatedResponse<WorkflowKnowledgeSummary>>(
-    buildApiUrl("/api/v1/knowledge/review-queue", query as QueryParams),
+    buildApiUrl("/api/v1/knowledge/review-queue", query),
     { cache: "no-store", signal: init?.signal },
   );
 }
