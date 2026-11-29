@@ -21,10 +21,10 @@ export function PaginationNav({
   const href = (p: number) => {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(params ?? {})) {
-      if (Array.isArray(value)) {
-        for (const item of value) search.append(key, item);
-      } else {
+      if (typeof value === "string") {
         search.set(key, value);
+      } else {
+        for (const item of value) search.append(key, item);
       }
     }
     if (p !== 1) search.set("page", String(p));
