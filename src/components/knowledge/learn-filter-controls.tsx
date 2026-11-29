@@ -37,6 +37,7 @@ export function LearnFilterControls({
   const filters = state.filters;
   const mobileTriggerRef = React.useRef<HTMLButtonElement>(null);
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const dialogDescriptionId = React.useId();
   const activeCount =
     (filters.q ? 1 : 0) +
     (filters.category ? 1 : 0) +
@@ -203,7 +204,7 @@ export function LearnFilterControls({
               <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 md:hidden" />
               <Dialog.Content
                 className="fixed inset-y-0 right-0 z-50 flex h-full w-[min(22rem,90vw)] flex-col overflow-y-auto bg-background p-5 shadow-xl md:hidden"
-                aria-describedby="learn-mobile-filters-description"
+                aria-describedby={dialogDescriptionId}
                 onOpenAutoFocus={(event) => {
                   event.preventDefault();
                   closeButtonRef.current?.focus();
@@ -219,7 +220,7 @@ export function LearnFilterControls({
                       Filters
                     </Dialog.Title>
                     <Dialog.Description
-                      id="learn-mobile-filters-description"
+                      id={dialogDescriptionId}
                       className="sr-only"
                     >
                       Choose article categories, topics, and regions.
