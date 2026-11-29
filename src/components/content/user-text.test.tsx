@@ -32,7 +32,7 @@ function article(body: string): KnowledgeArticle {
 function workflow(body: string): WorkflowKnowledge {
   return {
     _id: "k1", title: "Drip irrigation", body, region: "", status: "draft",
-    author: ACTOR, reviewHistory: [], createdAt: TS, updatedAt: TS,
+    author: ACTOR, reviewHistory: [], topics: [], createdAt: TS, updatedAt: TS,
   };
 }
 
