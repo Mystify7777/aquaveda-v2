@@ -231,7 +231,7 @@ describe("getKnowledgeForWorkflow", () => {
       "_id", "author", "body", "category", "createdAt", "region", "reviewHistory", "status", "title", "topics", "updatedAt",
     ]);
     assert.deepEqual(dto.author, { _id: author.id, name: "Asha", role: "USER" });
-    assert.deepEqual(dto.category, { slug: "other", displayName: "Other water knowledge", status: "ACTIVE" });
+    assert.deepEqual(dto.category, { slug: "agriculture_irrigation", displayName: "Agriculture and irrigation", status: "ACTIVE" });
     assert.deepEqual(dto.topics, []);
     assert.equal(dto.reviewHistory.length, 2);
     const [first, second] = dto.reviewHistory;
