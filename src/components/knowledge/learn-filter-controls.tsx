@@ -18,6 +18,12 @@ interface LearnFilterControlsProps {
   children: React.ReactNode;
 }
 
+type ActiveFilter = {
+  key: "q" | "category" | "topic" | "region";
+  value: string;
+  label: string;
+};
+
 export function LearnFilterControls({
   metadata,
   state,
@@ -122,34 +128,39 @@ export function LearnFilterControls({
     });
   }
 
-  const activeFilters: Array<{
-    key: "q" | "category" | "topic" | "region";
-    value: string;
-    label: string;
-  }> = [
-    ...(filters.q
-      ? [{ key: "q", value: filters.q, label: '"' + filters.q + '"' }]
-      : []),
-    ...(filters.category
-      ? [
-          {
-            key: "category",
-            value: filters.category,
-            label: termLabel(metadata.categories, filters.category),
-          },
-        ]
-      : []),
-    ...(filters.topic ?? []).map((value) => ({
-      key: "topic" as const,
+  const activeFilters: ActiveFilter[] = [];
+
+  if (filters.q) {
+    activeFilters.push({
+      key: "q",
+      value: filters.q,
+      label: '"' + filters.q + '"',
+    });
+  }
+
+  if (filters.category) {
+    activeFilters.push({
+      key: "category",
+      value: filters.category,
+      label: termLabel(metadata.categories, filters.category),
+    });
+  }
+
+  for (const value of filters.topic ?? []) {
+    activeFilters.push({
+      key: "topic",
       value,
       label: termLabel(metadata.topics, value),
-    })),
-    ...(filters.region ?? []).map((value) => ({
-      key: "region" as const,
+    });
+  }
+
+  for (const value of filters.region ?? []) {
+    activeFilters.push({
+      key: "region",
       value,
       label: regionLabel(metadata.regions, value),
-    })),
-  ];
+    });
+  }
 
   return (
     <section aria-label="Learn discovery filters" className="space-y-4">
