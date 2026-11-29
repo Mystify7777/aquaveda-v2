@@ -74,7 +74,7 @@ export default async function KnowledgePage({
   let relatedArticles: KnowledgeArticle[] = [];
   try {
     const related = await getRelatedKnowledge(knowledgeId);
-    relatedArticles = related.items.filter((relatedArticle) => relatedArticle._id !== article._id);
+    relatedArticles = related.items;
   } catch {
     // Related knowledge is additive to the article detail. A transient
     // recommendation failure must not take the reviewed article offline.
