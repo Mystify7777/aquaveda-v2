@@ -88,7 +88,7 @@ describe("LearnFilterControls", () => {
     fireEvent.click(screen.getByLabelText("Water Conservation"));
 
     expect(mockPush).toHaveBeenCalledWith(
-      "/learn?q=water&topic=water_reuse&category=water_conservation",
+      "/learn?q=water&category=water_conservation&topic=water_reuse",
     );
   });
 
@@ -101,7 +101,7 @@ describe("LearnFilterControls", () => {
 
     fireEvent.click(screen.getByLabelText("Rainwater Harvesting"));
     expect(mockPush).toHaveBeenCalledWith(
-      "/learn?topic=water_reuse&topic=rainwater_harvesting",
+      "/learn?topic=rainwater_harvesting&topic=water_reuse",
     );
 
     mockPush.mockReset();
