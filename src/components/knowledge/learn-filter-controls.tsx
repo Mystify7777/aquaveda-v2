@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import * as Dialog from "@radix-ui/react-dialog";
 
 import { Button } from "@/components/ui/button";
 import type {
@@ -31,6 +32,7 @@ export function LearnFilterControls({
   children,
 }: LearnFilterControlsProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [searchDraft, setSearchDraft] = React.useState(state.filters.q ?? "");
   const router = useRouter();
   const filters = state.filters;
   const activeCount =
@@ -40,19 +42,11 @@ export function LearnFilterControls({
     (filters.region?.length ?? 0);
 
   React.useEffect(() => {
-    if (!mobileOpen) return;
+    setSearchDraft(filters.q ?? "");
+  }, [filters.q]);
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false);
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mobileOpen]);
-
-  function navigate(next: LearnQueryState, closeMobile = false) {
+  function navigate(next: LearnQueryState) {
     router.push(learnHref(next));
-    if (closeMobile) setMobileOpen(false);
   }
 
   function setSingle(key: "category", value: string | undefined) {
@@ -110,13 +104,13 @@ export function LearnFilterControls({
   }
 
   function clearAll() {
-    navigate({ ...state, page: 1, filters: {} }, true);
+    navigate({ ...state, page: 1, filters: {} });
+    setMobileOpen(false);
   }
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const value = String(form.get("q") ?? "").trim();
+    const value = searchDraft.trim();
 
     navigate({
       ...state,
@@ -177,7 +171,8 @@ export function LearnFilterControls({
             id="learn-search"
             name="q"
             type="search"
-            defaultValue={filters.q ?? ""}
+            value={searchDraft}
+            onChange={(event) => setSearchDraft(event.target.value)}
             placeholder="Search articles"
             className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -190,16 +185,62 @@ export function LearnFilterControls({
           <p className="text-muted-foreground text-sm" aria-live="polite">
             {resultCount} {resultCount === 1 ? "result" : "results"}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="md:hidden"
-            aria-expanded={mobileOpen}
-            aria-controls="learn-mobile-filters"
-            onClick={() => setMobileOpen(true)}
-          >
-            Filters{activeCount ? " (" + activeCount + ")" : ""}
-          </Button>
+          <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+            <Dialog.Trigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="md:hidden"
+                aria-expanded={mobileOpen}
+              >
+                Filters{activeCount ? " (" + activeCount + ")" : ""}
+              </Button>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 md:hidden" />
+              <Dialog.Content
+                className="fixed inset-y-0 right-0 z-50 flex h-full w-[min(22rem,90vw)] flex-col overflow-y-auto bg-background p-5 shadow-xl md:hidden"
+                aria-describedby="learn-mobile-filters-description"
+              >
+                <div className="mb-5 flex items-center justify-between gap-3">
+                  <div>
+                    <Dialog.Title className="font-display text-lg font-semibold">
+                      Filters
+                    </Dialog.Title>
+                    <Dialog.Description
+                      id="learn-mobile-filters-description"
+                      className="sr-only"
+                    >
+                      Choose article categories, topics, and regions.
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Close filters"
+                    >
+                      ×
+                    </Button>
+                  </Dialog.Close>
+                </div>
+                <LearnFilterSidebar
+                  idPrefix="mobile"
+                  metadata={metadata}
+                  filters={filters}
+                  onCategoryChange={(value) => setSingle("category", value)}
+                  onTopicToggle={(value) => toggleRepeated("topic", value)}
+                  onRegionToggle={(value) => toggleRepeated("region", value)}
+                />
+                <Dialog.Close asChild>
+                  <Button type="button" className="mt-6 w-full">
+                    Done
+                  </Button>
+                </Dialog.Close>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         </div>
       </div>
 
@@ -234,6 +275,7 @@ export function LearnFilterControls({
           aria-label="Learn filters"
         >
           <LearnFilterSidebar
+            idPrefix="desktop"
             metadata={metadata}
             filters={filters}
             onCategoryChange={(value) => setSingle("category", value)}
@@ -243,73 +285,34 @@ export function LearnFilterControls({
         </aside>
         <div className="min-w-0">{children}</div>
       </div>
-
-      {mobileOpen ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 md:hidden"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setMobileOpen(false);
-          }}
-        >
-          <section
-            id="learn-mobile-filters"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="learn-mobile-filters-title"
-            className="ml-auto flex h-full w-[min(22rem,90vw)] flex-col overflow-y-auto bg-background p-5 shadow-xl"
-          >
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <h2
-                id="learn-mobile-filters-title"
-                className="font-display text-lg font-semibold"
-              >
-                Filters
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close filters"
-              >
-                ×
-              </Button>
-            </div>
-            <LearnFilterSidebar
-              metadata={metadata}
-              filters={filters}
-              onCategoryChange={(value) => setSingle("category", value)}
-              onTopicToggle={(value) => toggleRepeated("topic", value)}
-              onRegionToggle={(value) => toggleRepeated("region", value)}
-            />
-          </section>
-        </div>
-      ) : null}
     </section>
   );
 }
 
 export function LearnFilterSidebar({
+  idPrefix,
   metadata,
   filters,
   onCategoryChange,
   onTopicToggle,
   onRegionToggle,
 }: {
+  idPrefix: string;
   metadata: KnowledgeTaxonomyMetadata;
   filters: LearnQueryState["filters"];
   onCategoryChange: (value: string | undefined) => void;
   onTopicToggle: (value: string) => void;
   onRegionToggle: (value: string) => void;
 }) {
+  const categoryName = "learn-category-" + idPrefix;
+
   return (
     <div className="grid grid-cols-1 gap-5 rounded-lg border border-border bg-card p-4">
       <FacetGroup title="Category" description="Choose one primary category.">
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
             type="radio"
-            name="learn-category"
+            name={categoryName}
             checked={filters.category === undefined}
             onChange={() => onCategoryChange(undefined)}
           />
@@ -322,7 +325,7 @@ export function LearnFilterSidebar({
           >
             <input
               type="radio"
-              name="learn-category"
+              name={categoryName}
               checked={filters.category === term.slug}
               onChange={() => onCategoryChange(term.slug)}
             />
@@ -367,9 +370,7 @@ export function LearnFilterSidebar({
             </label>
           ))
         ) : (
-          <p className="text-muted-foreground text-sm">
-            No regions available.
-          </p>
+          <p className="text-muted-foreground text-sm">No regions available.</p>
         )}
       </FacetGroup>
     </div>
