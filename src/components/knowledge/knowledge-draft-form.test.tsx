@@ -53,7 +53,7 @@ describe("KnowledgeDraftForm", () => {
     await screen.findByLabelText("Category");
     await user.click(submit());
     expect(mockCreateKnowledge).not.toHaveBeenCalled();
-    expect(screen.getByText("Title is required.")).toBeInTheDocument();
+    expect(await screen.findByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^title/i)).toHaveFocus();
     expect(screen.getByLabelText(/^title/i)).toHaveAttribute("aria-invalid", "true");
