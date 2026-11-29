@@ -386,10 +386,11 @@ function FacetGroup({
   description: string;
   children: React.ReactNode;
 }) {
+  const id = React.useId();
   return (
     <fieldset className="space-y-2">
       <legend className="font-medium text-sm">{title}</legend>
-      <p className="text-muted-foreground text-xs">{description}</p>
+      <p id={id} className="text-muted-foreground text-xs">{description}</p>
       <div className="space-y-2 pt-1">{children}</div>
     </fieldset>
   );
