@@ -95,6 +95,17 @@ jobs:
           done
           exit 1
       - run: npm --prefix server run verify
+      - name: Knowledge discovery benchmark
+        env:
+          KNOWLEDGE_BENCHMARK_URI: mongodb://127.0.0.1:27017/aquaveda_v2_knowledge_benchmark?replicaSet=rs0
+          KNOWLEDGE_BENCHMARK_TOTAL: "10000"
+        run: npm --prefix server run benchmark:knowledge-discovery | tee knowledge-discovery-benchmark.json
+      - name: Upload Knowledge discovery benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: knowledge-discovery-benchmark
+          path: knowledge-discovery-benchmark.json
+          retention-days: 14
 
   e2e:
     name: Browser smoke (Playwright; MongoDB)
