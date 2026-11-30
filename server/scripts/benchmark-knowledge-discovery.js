@@ -1,5 +1,4 @@
 import { performance } from "node:perf_hooks";
-import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
 import { connectDB, disconnectDB } from "../src/config/db.js";
@@ -111,7 +110,7 @@ function buildArticle(index) {
     _id: new mongoose.Types.ObjectId(),
     title: `${searchTerms}: ${category} field guidance ${index}`,
     body,
-    region: region.replace(/(^| )\\w/g, (match) => match.toUpperCase()),
+    region: region.replace(/(^| )\w/g, (match) => match.toUpperCase()),
     regionKey: region,
     category,
     topics,
@@ -124,7 +123,7 @@ function buildArticle(index) {
 }
 
 function assertBenchmarkDatabase(uri) {
-  const databaseName = new URL(uri.replace(/^mongodb\\+srv:/, "https:").replace(/^mongodb:/, "http:")).pathname.slice(1);
+  const databaseName = new URL(uri.replace(/^mongodb\+srv:/, "https:").replace(/^mongodb:/, "http:")).pathname.slice(1);
   if (!databaseName.endsWith(BENCHMARK_DATABASE_SUFFIX)) {
     throw new Error(
       `Refusing benchmark writes: database name must end with ${BENCHMARK_DATABASE_SUFFIX}, received "${databaseName || "<empty>"}"`,
