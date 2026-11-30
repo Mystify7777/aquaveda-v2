@@ -106,7 +106,7 @@ function pickStatus(index) {
 }
 
 function buildArticle(index) {
-  const rng = createRng(0xaqua0000 ^ index);
+  const rng = createRng(0xa9a0000 ^ index);
   const category = pickCategory(index, rng);
   const topics = pickTopics(index, rng);
   const region = pickRegion(index, rng);
@@ -232,7 +232,7 @@ async function seedFixture(total) {
             _id: null,
             min: { $min: "$length" },
             max: { $max: "$length" },
-            median: { $avg: "$length" },
+            median: { $percentile: { input: "$length", p: [0.5], method: "approximate" } },
           },
         },
       ]),
@@ -282,7 +282,7 @@ async function seedFixture(total) {
     multiTopicCount,
     bodyLength: {
       min: bodyStats.min,
-      median: Number(bodyStats.median.toFixed(1)),
+      median: Number((bodyStats.median?.[0] ?? 0).toFixed(1)),
       max: bodyStats.max,
     },
   };
