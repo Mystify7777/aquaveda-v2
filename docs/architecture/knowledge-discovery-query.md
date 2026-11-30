@@ -59,21 +59,27 @@ No speculative taxonomy index or Region-only index is introduced.
 
 ## Performance evidence
 
-`npm run verify:knowledge-discovery` imports the same `buildApprovedKnowledgeFilter()` and `buildApprovedKnowledgeSort()` functions used by `listApprovedKnowledge()`, applies the service page limit, and runs MongoDB `explain("executionStats")`. Its four scenarios are:
+`npm run verify:knowledge-discovery` imports the same `buildApprovedKnowledgeFilter()` and `buildApprovedKnowledgeSort()` functions used by `listApprovedKnowledge()`, applies the service page limit, and runs MongoDB `explain("executionStats")`. Its four primary discovery scenarios are:
 
-- dataset size;
-- selective approved + Category + Topic + Region facets;
-- approved + broad `$text` search;
-- combined approved + `$text` + Category + Topic + Region;
-- approved-only unfiltered pagination;
+1. selective approved + Category + Topic + Region facets;
+2. approved + broad `$text` search;
+3. combined approved + `$text` + Category + Topic + Region;
+4. approved-only unfiltered pagination.
+
+A separate related-Knowledge measurement is also collected. For every scenario the benchmark records:
+
 - full `winningPlan` tree, stage inventory, index names and blocking sort stages;
 - `totalKeysExamined`;
 - `totalDocsExamined`;
 - `nReturned`;
-- measured latency;
-- scale boundary at which the text-index strategy should be revisited.
+- repeated latency measurements with median and p95;
+- the scale boundary at which the text-index strategy should be revisited.
 
-The benchmark emits the exact production filter and sort definitions and verifies that approved-only filtering remains part of every query. Empty/small local datasets provide query-plan smoke evidence only, not representative performance evidence. No case-insensitive regex scan is introduced.
+The benchmark is reproducible with `npm --prefix server run benchmark:knowledge-discovery` against a dedicated database whose name ends in `_knowledge_benchmark`. It generates 10,000 deterministic Knowledge documents with a 70/10/10/10 approved/draft/pending/rejected status distribution, all active Categories and Topics, eight Regions, overlapping taxonomy combinations, and multiple common search terms. It performs three warm-up executions followed by fifteen measured executions per scenario. The fixture is recreated on each run, so no manual database preparation is required.
+
+The benchmark deliberately separates query-plan evidence from latency evidence. It does not change the production query builders or require a new search engine.
+
+The benchmark emits the exact production filter and sort definitions and verifies that approved-only filtering remains part of every query. Empty/small local datasets provide query-plan smoke evidence only, not representative performance evidence. No case-insensitive regex scan is introduced. CI runs the benchmark against MongoDB 7 using the same service topology as the backend suite and uploads the JSON measurement as a build artifact.
 
 ## Scale boundary
 
