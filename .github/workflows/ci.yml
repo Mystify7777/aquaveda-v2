@@ -99,7 +99,7 @@ jobs:
         env:
           KNOWLEDGE_BENCHMARK_URI: mongodb://127.0.0.1:27017/aquaveda_v2_knowledge_benchmark?replicaSet=rs0
           KNOWLEDGE_BENCHMARK_TOTAL: "10000"
-          KNOWLEDGE_BENCHMARK_OUTPUT: knowledge-discovery-benchmark.json
+          KNOWLEDGE_BENCHMARK_OUTPUT: ${{ github.workspace }}/knowledge-discovery-benchmark.json
         run: npm --prefix server run benchmark:knowledge-discovery
       - name: Validate Knowledge discovery benchmark artifact
         run: |
