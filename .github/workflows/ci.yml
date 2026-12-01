@@ -99,8 +99,43 @@ jobs:
         env:
           KNOWLEDGE_BENCHMARK_URI: mongodb://127.0.0.1:27017/aquaveda_v2_knowledge_benchmark?replicaSet=rs0
           KNOWLEDGE_BENCHMARK_TOTAL: "10000"
-        run: npm --prefix server run benchmark:knowledge-discovery | tee knowledge-discovery-benchmark.json
+          KNOWLEDGE_BENCHMARK_OUTPUT: knowledge-discovery-benchmark.json
+        run: npm --prefix server run benchmark:knowledge-discovery
+      - name: Validate Knowledge discovery benchmark artifact
+        run: |
+          node --input-type=module -e '
+            import { readFile } from "node:fs/promises";
+            const output = JSON.parse(await readFile("knowledge-discovery-benchmark.json", "utf8"));
+            const expectedScenarios = [
+              "selective-facets-category-topic-region",
+              "broad-text-search",
+              "combined-discovery-search-and-all-facets",
+              "unfiltered-approved-pagination",
+            ];
+            if (output.benchmark?.totalRequested !== 10000) throw new Error("Unexpected benchmark total");
+            if (output.results?.length !== expectedScenarios.length) throw new Error("Unexpected discovery scenario count");
+            if (!expectedScenarios.every((name) => output.results.some((result) => result.name === name))) {
+              throw new Error("Benchmark artifact is missing a required discovery scenario");
+            }
+            if (!Array.isArray(output.related) || output.related.length < 3) {
+              throw new Error("Benchmark artifact is missing related-Knowledge evidence");
+            }
+            if (typeof output.planObservations?.noCollectionScan !== "boolean" ||
+                typeof output.planObservations?.noBlockingSort !== "boolean") {
+              throw new Error("Benchmark artifact is missing plan observations");
+            }
+            for (const result of [...output.results, ...output.related]) {
+              if (!Number.isFinite(result.nReturned) ||
+                  !Number.isFinite(result.totalKeysExamined) ||
+                  !Number.isFinite(result.totalDocsExamined) ||
+                  !Number.isFinite(result.latencyMs?.median) ||
+                  !Number.isFinite(result.latencyMs?.p95)) {
+                throw new Error("Benchmark artifact contains incomplete execution evidence");
+              }
+            }
+          '
       - name: Upload Knowledge discovery benchmark
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: knowledge-discovery-benchmark
