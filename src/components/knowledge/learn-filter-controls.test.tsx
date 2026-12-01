@@ -95,6 +95,86 @@ describe("LearnFilterControls", () => {
     );
   });
 
+  it("updates Category, Topic, and Region immediately while hiding stale results during rapid navigation", async () => {
+    const view = renderControls();
+
+    fireEvent.click(screen.getAllByLabelText("Water Conservation")[0]);
+    expect(screen.getAllByLabelText("Water Conservation")[0]).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent("Updating results…");
+
+    fireEvent.click(screen.getAllByLabelText("Rainwater Harvesting")[0]);
+    expect(screen.getAllByLabelText("Rainwater Harvesting")[0]).toBeChecked();
+
+    fireEvent.click(screen.getAllByLabelText("Bihar")[0]);
+    expect(screen.getAllByLabelText("Bihar")[0]).toBeChecked();
+
+    expect(mockPush).toHaveBeenNthCalledWith(
+      1,
+      "/learn?category=water_conservation",
+    );
+    expect(mockPush).toHaveBeenNthCalledWith(
+      2,
+      "/learn?category=water_conservation&topic=rainwater_harvesting",
+    );
+    expect(mockPush).toHaveBeenNthCalledWith(
+      3,
+      "/learn?category=water_conservation&topic=rainwater_harvesting&region=bihar",
+    );
+
+    // An older server response must not roll the controls back while the
+    // latest navigation is still resolving.
+    view.rerender(
+      <LearnFilterControls
+        metadata={metadata}
+        state={{
+          filters: {
+            category: "water_conservation",
+            topic: ["rainwater_harvesting"],
+          },
+          page: 1,
+          limit: 20,
+        }}
+        resultCount={12}
+      >
+        <div>Stale results</div>
+      </LearnFilterControls>,
+    );
+
+    expect(screen.getAllByLabelText("Water Conservation")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Rainwater Harvesting")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Bihar")[0]).toBeChecked();
+    expect(screen.queryByText("Stale results")).not.toBeInTheDocument();
+
+    // Once the latest URL-backed state arrives, pending mode clears and the
+    // authoritative result content becomes visible again.
+    view.rerender(
+      <LearnFilterControls
+        metadata={metadata}
+        state={{
+          filters: {
+            category: "water_conservation",
+            topic: ["rainwater_harvesting"],
+            region: ["bihar"],
+          },
+          page: 1,
+          limit: 20,
+        }}
+        resultCount={3}
+      >
+        <div>Fresh results</div>
+      </LearnFilterControls>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Fresh results")).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+    expect(screen.getAllByLabelText("Water Conservation")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Rainwater Harvesting")[0]).toBeChecked();
+    expect(screen.getAllByLabelText("Bihar")[0]).toBeChecked();
+    expect(screen.getByText("3 results")).toBeInTheDocument();
+  });
+
   it("adds and removes repeated Topic values without duplicating state", () => {
     renderControls({
       filters: { topic: ["water_reuse"] },
