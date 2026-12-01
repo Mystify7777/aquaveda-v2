@@ -175,6 +175,30 @@ describe("LearnFilterControls", () => {
     expect(screen.getByText("3 results")).toBeInTheDocument();
   });
 
+  it("clears the optimistic selection when browser history changes", () => {
+    const view = renderControls();
+
+    fireEvent.click(screen.getAllByLabelText("Water Conservation")[0]);
+    expect(screen.getAllByLabelText("Water Conservation")[0]).toBeChecked();
+    expect(screen.getByRole("status")).toHaveTextContent("Updating results…");
+
+    window.dispatchEvent(new PopStateEvent("popstate"));
+
+    view.rerender(
+      <LearnFilterControls
+        metadata={metadata}
+        state={state}
+        resultCount={12}
+      >
+        <div>Previous URL results</div>
+      </LearnFilterControls>,
+    );
+
+    expect(screen.getAllByLabelText("Water Conservation")[0]).not.toBeChecked();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText("Previous URL results")).toBeInTheDocument();
+  });
+
   it("adds and removes repeated Topic values without duplicating state", () => {
     renderControls({
       filters: { topic: ["water_reuse"] },
