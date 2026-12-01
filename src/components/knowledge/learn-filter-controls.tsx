@@ -32,8 +32,18 @@ export function LearnFilterControls({
   children,
 }: LearnFilterControlsProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [pendingState, setPendingState] = React.useState<LearnQueryState | null>(null);
   const router = useRouter();
-  const filters = state.filters;
+
+  React.useEffect(() => {
+    if (pendingState && learnHref(state) === learnHref(pendingState)) {
+      setPendingState(null);
+    }
+  }, [pendingState, state]);
+
+  const displayedState = pendingState ?? state;
+  const filters = displayedState.filters;
+  const isNavigationPending = pendingState !== null;
   const [searchDraft, setSearchDraft] = React.useState({
     sourceQuery: filters.q,
     value: filters.q ?? "",
@@ -53,6 +63,7 @@ export function LearnFilterControls({
       : (filters.q ?? "");
 
   function navigate(next: LearnQueryState) {
+    setPendingState(next);
     router.push(learnHref(next));
   }
 
@@ -195,7 +206,9 @@ export function LearnFilterControls({
 
         <div className="flex items-center gap-2">
           <p className="text-muted-foreground text-sm" aria-live="polite">
-            {resultCount} {resultCount === 1 ? "result" : "results"}
+            {isNavigationPending
+              ? "Updating results…"
+              : resultCount + " " + (resultCount === 1 ? "result" : "results")}
           </p>
           <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
             <Dialog.Trigger asChild>
@@ -305,7 +318,13 @@ export function LearnFilterControls({
             onRegionToggle={(value) => toggleRepeated("region", value)}
           />
         </aside>
-        <div className="min-w-0">{children}</div>
+        <div
+          className="min-w-0"
+          aria-busy={isNavigationPending}
+          aria-live={isNavigationPending ? "polite" : undefined}
+        >
+          {isNavigationPending ? <PendingResultsState /> : children}
+        </div>
       </div>
     </section>
   );
@@ -424,4 +443,16 @@ function termLabel(terms: readonly KnowledgeTaxonomyTerm[], slug: string) {
 
 function regionLabel(regions: readonly KnowledgeRegionOption[], key: string) {
   return regions.find((region) => region.key === key)?.displayName ?? key;
+}
+
+
+function PendingResultsState() {
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground"
+    >
+      Updating results…
+    </div>
+  );
 }
