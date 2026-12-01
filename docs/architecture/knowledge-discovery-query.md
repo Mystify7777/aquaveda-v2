@@ -81,6 +81,43 @@ The benchmark deliberately separates query-plan evidence from latency evidence. 
 
 The benchmark emits the exact production filter and sort definitions and verifies that approved-only filtering remains part of every query. Empty/small local datasets provide query-plan smoke evidence only, not representative performance evidence. No case-insensitive regex scan is introduced. CI runs the benchmark against MongoDB 7 using the same service topology as the backend suite and uploads the JSON measurement as a build artifact. Plan observations such as COLLSCAN or blocking SORT are diagnostic output rather than unconditional CI failures because a valid MongoDB plan may vary by version and data distribution; hard fixture/query invariants do fail the benchmark.
 
+## Recorded CI benchmark results (#239)
+
+The CI benchmark run against MongoDB 7 used the deterministic 10,000-document fixture described above. It completed 30 measured executions per scenario after three warm-up executions.
+
+### Primary discovery scenarios
+
+| Scenario | Median (ms) | p95 (ms) | Docs examined | Keys examined |
+| --- | ---: | ---: | ---: | ---: |
+| Selective approved + Category + Topic + Region facets | 1.620 | 3.586 | 52 | 53 |
+| Approved + broad `$text` search | 7.302 | 8.460 | 4,000 | 2,000 |
+| Combined approved + `$text` + Category + Topic + Region | 6.763 | 9.154 | 4,000 | 2,000 |
+| Approved-only unfiltered pagination | 8.327 | 8.992 | 20 | 7,000 |
+
+The benchmark reported finite median/p95 latency and satisfied the hard correctness invariants for the fixture and query scenarios. No collection scan was observed in the measured plans. A blocking `SORT` stage was observed for broad text search and approved-only unfiltered pagination; this remains diagnostic evidence rather than a CI failure.
+
+### Related Knowledge
+
+Five deterministic source articles with distinct taxonomy signatures were measured. The related-Knowledge aggregation examined approximately 6,999 documents and 21,555 index keys per source in the measured fixture, with median latency approximately 38–40 ms and p95 approximately 42–50 ms across the five sources.
+
+These results establish the current benchmark baseline, not a production API SLO. The related-Knowledge query performs substantially more candidate work than the primary discovery queries because relevance scoring and deterministic ordering are applied over the eligible approved corpus. This is an observed baseline for the current #237 contract and should be revisited if corpus size or production traffic makes the cost material.
+
+### Reproducibility record
+
+- MongoDB: 7
+- Fixture size: 10,000 Knowledge documents
+- Lifecycle distribution: 7,000 approved / 1,000 draft / 1,000 pending review / 1,000 rejected
+- Categories: 10 active
+- Topics: 14 active
+- Regions: 8
+- Multi-topic documents: 9,776
+- Body length range: 300–1,399 characters
+- Warm-ups: 3
+- Measured executions: 30 per scenario
+- CI run: 46656424960
+
+The artifact is retained by the CI run as `knowledge-discovery-benchmark`. The measurements above are benchmark execution evidence for the current self-managed MongoDB 7 strategy; they do not establish a production latency SLO.
+
 ## Scale boundary
 
 This strategy is appropriate for the current small application-owned Knowledge corpus and the self-managed MongoDB deployment. Revisit it when measured broad-search latency or text-index storage/write cost becomes material for production traffic, or when the corpus/traffic grows enough that Atlas Search becomes operationally justified.
