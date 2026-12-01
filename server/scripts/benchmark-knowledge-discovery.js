@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { writeFile } from "node:fs/promises";
 import mongoose from "mongoose";
 
 import { connectDB, disconnectDB } from "../src/config/db.js";
@@ -12,6 +13,7 @@ import {
   getActiveCategories,
   getActiveTopics,
 } from "../src/domain/knowledge-taxonomy.js";
+import { extractAggregationExplain } from "./benchmark-knowledge-discovery-explain.js";
 
 const DEFAULT_TOTAL = 10_000;
 const PAGE_SIZE = 20;
@@ -375,7 +377,7 @@ async function measureFind(name, queryOptions) {
 async function getExplainRelated(source) {
   const pipeline = buildRelatedKnowledgePipeline(source, PAGE_SIZE);
   const explanation = await Knowledge.aggregate(pipeline).explain("executionStats");
-  const stats = explanation.executionStats;
+  const { executionStats: stats, winningPlan } = extractAggregationExplain(explanation);
 
   return {
     sourceId: String(source._id),
@@ -385,7 +387,7 @@ async function getExplainRelated(source) {
     nReturned: stats.nReturned,
     totalKeysExamined: stats.totalKeysExamined,
     totalDocsExamined: stats.totalDocsExamined,
-    winningPlan: summarizePlan(explanation.queryPlanner?.winningPlan),
+    winningPlan: summarizePlan(winningPlan),
     query: { pipeline, limit: PAGE_SIZE },
   };
 }
@@ -549,44 +551,47 @@ try {
     );
   }
 
-  console.log(
-    JSON.stringify(
-      {
-        benchmark: {
-          generatedBy: "server/scripts/benchmark-knowledge-discovery.js",
-          totalRequested: total,
-          warmupRuns: WARMUP_RUNS,
-          measuredRuns: MEASURED_RUNS,
-          pageSize: PAGE_SIZE,
-          fixture: {
-            ...dataset,
-            configuredStatusDistribution: STATUS_DISTRIBUTION,
-            searchTerms: [
-              "rainwater",
-              "water treatment",
-              "groundwater recharge",
-              "community water management",
-              "water conservation",
-            ],
-          },
-        },
-        results,
-        related,
-        hardInvariants,
-        planObservations,
-        interpretation: {
-          latencyIsActualQueryExecution: true,
-          planEvidenceAndLatencyEvidenceAreSeparate: true,
-          p95Method:
-            "nearest-rank percentile over 30 measured executions after 3 warm-up executions; use as benchmark evidence, not a production SLO",
-          revisitWhen:
-            "Revisit the current text-index strategy when representative production-scale latency, examined-document ratios, index storage, or write cost becomes materially worse for the application workload.",
-        },
+  const benchmarkOutput = {
+    benchmark: {
+      generatedBy: "server/scripts/benchmark-knowledge-discovery.js",
+      totalRequested: total,
+      warmupRuns: WARMUP_RUNS,
+      measuredRuns: MEASURED_RUNS,
+      pageSize: PAGE_SIZE,
+      fixture: {
+        ...dataset,
+        configuredStatusDistribution: STATUS_DISTRIBUTION,
+        searchTerms: [
+          "rainwater",
+          "water treatment",
+          "groundwater recharge",
+          "community water management",
+          "water conservation",
+        ],
       },
-      null,
-      2,
-    ),
-  );
+    },
+    results,
+    related,
+    hardInvariants,
+    planObservations,
+    interpretation: {
+      latencyIsActualQueryExecution: true,
+      planEvidenceAndLatencyEvidenceAreSeparate: true,
+      p95Method:
+        "nearest-rank percentile over 30 measured executions after 3 warm-up executions; use as benchmark evidence, not a production SLO",
+      revisitWhen:
+        "Revisit the current text-index strategy when representative production-scale latency, examined-document ratios, index storage, or write cost becomes materially worse for the application workload.",
+    },
+  };
+
+  const serializedOutput = JSON.stringify(benchmarkOutput, null, 2);
+  const outputPath = process.env.KNOWLEDGE_BENCHMARK_OUTPUT;
+
+  if (outputPath) {
+    await writeFile(outputPath, serializedOutput + "\n", "utf8");
+  }
+
+  console.log(serializedOutput);
 } finally {
   await disconnectDB();
 }
