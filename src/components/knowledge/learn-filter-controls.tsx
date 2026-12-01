@@ -41,6 +41,15 @@ export function LearnFilterControls({
     }
   }, [pendingState, state]);
 
+  React.useEffect(() => {
+    function handlePopState() {
+      setPendingState(null);
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
   const displayedState = pendingState ?? state;
   const filters = displayedState.filters;
   const isNavigationPending = pendingState !== null;
