@@ -36,12 +36,6 @@ export function LearnFilterControls({
   const router = useRouter();
 
   React.useEffect(() => {
-    if (pendingState && learnHref(state) === learnHref(pendingState)) {
-      setPendingState(null);
-    }
-  }, [pendingState, state]);
-
-  React.useEffect(() => {
     function handlePopState() {
       setPendingState(null);
     }
@@ -50,9 +44,11 @@ export function LearnFilterControls({
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const displayedState = pendingState ?? state;
+  const pendingMatchesCurrentState =
+    pendingState !== null && learnHref(state) === learnHref(pendingState);
+  const displayedState = pendingMatchesCurrentState ? state : (pendingState ?? state);
   const filters = displayedState.filters;
-  const isNavigationPending = pendingState !== null;
+  const isNavigationPending = pendingState !== null && !pendingMatchesCurrentState;
   const [searchDraft, setSearchDraft] = React.useState({
     sourceQuery: filters.q,
     value: filters.q ?? "",
