@@ -212,7 +212,9 @@ describe("LearnFilterControls", () => {
 
     mockPush.mockReset();
     fireEvent.click(screen.getAllByLabelText("Water Reuse")[0]);
-    expect(mockPush).toHaveBeenCalledWith("/learn");
+    expect(mockPush).toHaveBeenCalledWith(
+      "/learn?topic=rainwater_harvesting",
+    );
   });
 
   it("keeps all facets active together and removing one Topic preserves the rest", () => {
