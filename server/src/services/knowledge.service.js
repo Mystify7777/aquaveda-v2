@@ -594,6 +594,7 @@ export function buildApprovedKnowledgeFilter({ q, category, topic = [], region =
     category: { $in: getActiveCategories().map(({ slug }) => slug) },
     topics: { $in: getActiveTopics().map(({ slug }) => slug) },
     regionKey: { $nin: ["", null] },
+    region: { $type: "string", $regex: "\\S" },
   };
 
   if (category !== undefined) {
@@ -754,6 +755,7 @@ export async function getKnowledgeTaxonomyMetadata() {
     category: { $in: getActiveCategories().map(({ slug }) => slug) },
     topics: { $in: getActiveTopics().map(({ slug }) => slug) },
     regionKey: { $exists: true, $nin: ["", null] },
+    region: { $type: "string", $regex: "\\S" },
   })
     .select("region regionKey")
     .lean();
@@ -850,6 +852,7 @@ export function buildRelatedKnowledgePipeline(source, limit = RELATED_KNOWLEDGE_
         category: { $in: activeCategories },
         topics: { $in: activeTopics },
         regionKey: { $nin: ["", null] },
+        region: { $type: "string", $regex: "\\S" },
       },
     },
     {
