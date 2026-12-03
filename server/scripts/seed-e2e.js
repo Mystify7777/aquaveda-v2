@@ -81,6 +81,7 @@ async function main() {
     body: "Collect roof runoff in a covered barrel and filter before use.",
     category: "water_conservation",
     topics: ["rainwater_harvesting"],
+    region: "Bihar",
   });
   await submitForReview(reporterCtx, String(article._id));
   await approve(expertCtx, String(article._id));
@@ -91,6 +92,7 @@ async function main() {
     body: "Route sink and washing-machine outflow to a mulch basin for trees.",
     category: "water_conservation",
     topics: ["water_reuse"],
+    region: "Bihar",
   });
   await submitForReview(reporterCtx, String(pending._id));
 
