@@ -59,7 +59,8 @@ describe("KnowledgeDraftForm", () => {
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
     const topicError = screen.getByText("At least one topic is required.");
     const regionError = screen.getByText("Region is required.");
-    expect(topicError).toHaveAttribute("id", "knowledge-topics-error");
+    expect(topicError.parentElement).toHaveAttribute("aria-describedby", "knowledge-topics-error");
+    expect(topicError.parentElement).toHaveAttribute("aria-invalid", "true");
     expect(regionError).toHaveAttribute("id", "knowledge-region-error");
     expect(screen.getByRole("group", { name: /Topics \/ Tags/ })).toHaveAttribute(
       "aria-describedby",
