@@ -13,7 +13,7 @@ import {
 const BATCH_SIZE = 500;
 const DEFAULT_REPORT_FILE = "knowledge-public-metadata-migration-report.jsonl";
 
-async function assertReportDestinationIsUnused(destination) {
+async function assertReportDestinationIsUnused(destination, io) {
   try {
     await io.stat(destination);
     throw new Error(
@@ -55,7 +55,7 @@ export async function remediateIncompleteApprovedKnowledge({
 
   if (destinationReportFile) {
     await io.mkdir(dirname(destinationReportFile), { recursive: true });
-    await assertReportDestinationIsUnused(destinationReportFile);
+    await assertReportDestinationIsUnused(destinationReportFile, io);
     await io.rm(temporaryReportFile, { force: true });
     temporaryReportCreated = true;
     await io.appendFile(temporaryReportFile, "");
