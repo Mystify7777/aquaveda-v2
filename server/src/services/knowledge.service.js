@@ -505,8 +505,14 @@ export async function revise(actorContext, knowledgeId, updatedContent) {
     }
   } else {
     topics = Array.isArray(knowledge.topics) ? [...knowledge.topics] : [];
+    if (topics.length === 0) {
+      throw new DomainError(
+        DomainErrorCode.VALIDATION_FAILED,
+        "topics are required when revising a legacy Knowledge record without them",
+        { field: "topics" },
+      );
+    }
   }
-  allowedFields.topics = topics;
 
   const region = typeof content.region === "string" ? content.region : (knowledge.region ?? "");
   const completeMetadata = assertCompletePublicKnowledgeMetadata({
