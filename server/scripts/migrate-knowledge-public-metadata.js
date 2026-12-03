@@ -5,34 +5,66 @@ import { pathToFileURL } from "node:url";
 import { connectDB, disconnectDB } from "../src/config/db.js";
 import { Knowledge } from "../src/models/Knowledge.js";
 import {
-  getIncompletePublicKnowledgeMetadataFields,
+  buildIncompleteApprovedKnowledgeAuditRecord,
+  buildIncompleteApprovedKnowledgeDemotionOperation,
   hasCompletePublicKnowledgeMetadata,
 } from "../src/domain/knowledge-migration.js";
 
 const BATCH_SIZE = 500;
 const DEFAULT_REPORT_FILE = "knowledge-public-metadata-migration-report.jsonl";
 
+async function assertReportDestinationIsUnused(destination) {
+  try {
+    await stat(destination);
+    throw new Error(
+      `Refusing to overwrite existing migration report: ${destination}. Choose a new --report path.`,
+    );
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+}
+
 export async function remediateIncompleteApprovedKnowledge({
   apply = false,
   reportFile = null,
 } = {}) {
+  if (apply && !reportFile) {
+    throw new Error("Applying metadata remediation requires an explicit audit report path.");
+  }
+
   const summary = {
     candidates: 0,
     complete: 0,
     incomplete: 0,
+    matchedForDemotion: 0,
     demoted: 0,
+    conflicted: 0,
     applied: apply,
+    migrationTimestamp: new Date(),
   };
-  const reportLines = [];
-  const operations = [];
   const destinationReportFile = reportFile ? resolve(reportFile) : null;
-  const temporaryReportFile = destinationReportFile ? `${destinationReportFile}.tmp-${process.pid}` : null;
+  const temporaryReportFile = destinationReportFile
+    ? `${destinationReportFile}.tmp-${process.pid}`
+    : null;
+  const operations = [];
+  let temporaryReportCreated = false;
   let reportPublished = false;
 
-  if (temporaryReportFile) {
+  if (destinationReportFile) {
     await mkdir(dirname(destinationReportFile), { recursive: true });
+    await assertReportDestinationIsUnused(destinationReportFile);
     await rm(temporaryReportFile, { force: true });
+    temporaryReportCreated = true;
+    await appendFile(temporaryReportFile, "");
   }
+
+  const appendAuditBatch = async (records) => {
+    if (!temporaryReportFile || records.length === 0) return;
+    await appendFile(
+      temporaryReportFile,
+      records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+    );
+  };
 
   try {
     const cursor = Knowledge.collection.find(
@@ -45,79 +77,122 @@ export async function remediateIncompleteApprovedKnowledge({
           topics: 1,
           region: 1,
           regionKey: 1,
+          updatedAt: 1,
+          reviewHistory: 1,
         },
       },
     ).sort({ _id: 1 });
-  
+
+    let batchRecords = [];
     for await (const document of cursor) {
       summary.candidates += 1;
-  
+
       if (hasCompletePublicKnowledgeMetadata(document)) {
         summary.complete += 1;
         continue;
       }
-  
-      summary.incomplete += 1;
-      const record = {
-        id: String(document._id),
-        title: document.title,
-        status: "approved",
-        missing: getIncompletePublicKnowledgeMetadataFields(document),
-        existing: {
-          category: document.category ?? null,
-          topics: document.topics ?? null,
-          region: document.region ?? null,
-          regionKey: document.regionKey ?? null,
-        },
-        remediation: "approved -> draft; author must complete discovery metadata and resubmit",
-      };
-  
-      if (reportFile) {
-        reportLines.push(JSON.stringify(record));
-        if (reportLines.length >= BATCH_SIZE) {
-          await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
-          reportLines.length = 0;
-        }
-      }
-  
-      if (apply) {
-        operations.push({
-          updateOne: {
-            filter: { _id: document._id, status: "approved" },
-            update: { $set: { status: "draft" } },
-          },
-        });
-  
-        if (operations.length >= BATCH_SIZE) {
-          const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
-          summary.demoted += result.modifiedCount;
-          operations.length = 0;
-        }
-      }
-    }
-  
-    if (reportFile && reportLines.length > 0) {
-      await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
-    }
-  
-    if (temporaryReportFile) await rename(temporaryReportFile, reportFile);
-  
-    if (apply && operations.length > 0) {
-      const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
-      summary.demoted += result.modifiedCount;
-    }
-  
-  } finally {
-    if (temporaryReportFile) await rm(temporaryReportFile, { force: true });
-  }
 
-  return { ...summary, reportFile: reportPublished ? destinationReportFile : null };
+      summary.incomplete += 1;
+      const auditRecord = buildIncompleteApprovedKnowledgeAuditRecord(
+        document,
+        summary.migrationTimestamp,
+      );
+      auditRecord.action = apply ? "demote" : "would-demote";
+      batchRecords.push(auditRecord);
+
+      if (apply) {
+        operations.push(
+          buildIncompleteApprovedKnowledgeDemotionOperation(
+            document,
+            summary.migrationTimestamp,
+          ),
+        );
+      }
+
+      if (batchRecords.length >= BATCH_SIZE) {
+        await appendAuditBatch(batchRecords);
+        batchRecords = [];
+      }
+
+      if (apply && operations.length >= BATCH_SIZE) {
+        const result = await Knowledge.collection.bulkWrite(operations, {
+          ordered: true,
+        });
+        summary.matchedForDemotion += result.matchedCount;
+        summary.demoted += result.modifiedCount;
+        summary.conflicted += operations.length - result.matchedCount;
+        operations.length = 0;
+      }
+    }
+
+    await appendAuditBatch(batchRecords);
+
+    if (apply && operations.length > 0) {
+      const result = await Knowledge.collection.bulkWrite(operations, {
+        ordered: true,
+      });
+      summary.matchedForDemotion += result.matchedCount;
+      summary.demoted += result.modifiedCount;
+      summary.conflicted += operations.length - result.matchedCount;
+      operations.length = 0;
+    }
+
+    if (temporaryReportFile) {
+      await appendFile(
+        temporaryReportFile,
+        JSON.stringify({
+          type: "migration-summary",
+          ...summary,
+        }) + "\n",
+      );
+      await rename(temporaryReportFile, destinationReportFile);
+      reportPublished = true;
+      temporaryReportCreated = false;
+    }
+
+    return {
+      ...summary,
+      reportFile: reportPublished ? destinationReportFile : null,
+    };
+  } catch (error) {
+    // Keep operator evidence if the database write partially succeeded.
+    // The normal report path remains untouched; failure output is published
+    // beside it so a retry cannot overwrite or obscure the earlier run.
+    if (temporaryReportFile && temporaryReportCreated) {
+      const failedReport = `${destinationReportFile}.failed`;
+      try {
+        await appendFile(
+          temporaryReportFile,
+          JSON.stringify({
+            type: "migration-failure",
+            error: error?.name ?? "Error",
+            matchedForDemotion: summary.matchedForDemotion,
+            demoted: summary.demoted,
+            conflicted: summary.conflicted,
+            applied: apply,
+            migrationTimestamp: summary.migrationTimestamp,
+          }) + "\n",
+        );
+        await assertReportDestinationIsUnused(failedReport);
+        await rename(temporaryReportFile, failedReport);
+        temporaryReportCreated = false;
+      } catch {
+        // Do not mask the migration error. The finally block removes only
+        // an unpublishable temp file; any existing audit report is retained.
+      }
+    }
+    throw error;
+  } finally {
+    if (temporaryReportFile && temporaryReportCreated) {
+      await rm(temporaryReportFile, { force: true });
+    }
+  }
 }
 
 function printReport(report) {
   console.log(JSON.stringify(report, null, 2));
   if (report.reportFile) {
-    console.log(`[knowledge-public-metadata-migration] review report: ${report.reportFile}`);
+    console.log(`[knowledge-public-metadata-migration] audit report: ${report.reportFile}`);
   }
 }
 
@@ -132,7 +207,10 @@ async function main() {
 
   await connectDB();
   try {
-    const report = await remediateIncompleteApprovedKnowledge({ apply, reportFile });
+    const report = await remediateIncompleteApprovedKnowledge({
+      apply,
+      reportFile,
+    });
     printReport(report);
   } finally {
     await disconnectDB();
@@ -142,7 +220,7 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err) => {
     console.error(
-      `[knowledge-public-metadata-migration] failed: ${err?.name ?? "Error"}`,
+      `[knowledge-public-metadata-migration] failed: ${err?.name ?? "Error"}: ${err?.message ?? "unknown"}`,
     );
     process.exitCode = 1;
   });
