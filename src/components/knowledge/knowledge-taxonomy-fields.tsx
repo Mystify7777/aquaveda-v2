@@ -15,6 +15,8 @@ interface KnowledgeTaxonomyFieldsProps {
   existingTopics?: KnowledgeTaxonomyRef[];
   topicError?: string;
   regionError?: string;
+  topicError?: string;
+  regionError?: string;
   disabled?: boolean;
 }
 
