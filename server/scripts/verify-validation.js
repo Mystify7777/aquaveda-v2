@@ -215,6 +215,7 @@ check("4a. Valid Knowledge creation payload passes", () => {
     body: "How to set up a low-cost drip irrigation system.",
     category: "agriculture_irrigation",
     topics: ["efficient_irrigation"],
+    region: "Bihar",
   });
   assert.equal(result.success, true);
 });
@@ -235,17 +236,27 @@ check("4c. Knowledge creation payload missing Category fails", () => {
   assert.equal(result.success, false);
 });
 
-check("4d. Knowledge creation payload defaults omitted Topics to []", () => {
+check("4d. Knowledge creation payload missing Topics fails", () => {
   const result = createKnowledgeSchema.safeParse({
     title: "Drip irrigation basics",
     body: "How to set up a low-cost drip irrigation system.",
     category: "agriculture_irrigation",
+    region: "Bihar",
   });
-  assert.equal(result.success, true);
-  assert.deepEqual(result.data.topics, []);
+  assert.equal(result.success, false);
 });
 
-check("4e. Knowledge creation rejects an empty Category", () => {
+check("4e. Knowledge creation payload missing Region fails", () => {
+  const result = createKnowledgeSchema.safeParse({
+    title: "Drip irrigation basics",
+    body: "How to set up a low-cost drip irrigation system.",
+    category: "agriculture_irrigation",
+    topics: ["efficient_irrigation"],
+  });
+  assert.equal(result.success, false);
+});
+
+check("4f. Knowledge creation rejects an empty Category", () => {
   const result = createKnowledgeSchema.safeParse({
     title: "Drip irrigation basics",
     body: "How to set up a low-cost drip irrigation system.",
@@ -254,7 +265,7 @@ check("4e. Knowledge creation rejects an empty Category", () => {
   assert.equal(result.success, false);
 });
 
-check("4f. Knowledge creation rejects empty or malformed Topic entries", () => {
+check("4g. Knowledge creation rejects empty or malformed Topic entries", () => {
   for (const topics of [[""], "efficient_irrigation"]) {
     const result = createKnowledgeSchema.safeParse({
       title: "Drip irrigation basics",

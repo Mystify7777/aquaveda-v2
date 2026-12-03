@@ -22,8 +22,8 @@ export interface KnowledgeArticle {
   title: string;
   body: string;
   region: string;
-  category?: KnowledgeTaxonomyRef;
-  topics?: KnowledgeTaxonomyRef[];
+  category: KnowledgeTaxonomyRef;
+  topics: KnowledgeTaxonomyRef[];
   status: KnowledgeStatus;
   author: PublicActor;
   reviewHistory: KnowledgeReviewHistoryEntry[];
@@ -65,13 +65,13 @@ export interface KnowledgeTaxonomyMetadata {
   };
 }
 
-/** Body of POST /api/v1/knowledge. Region is optional display text. */
+/** Body of POST /api/v1/knowledge. Complete discovery metadata is required. */
 export interface CreateKnowledgePayload {
   title: string;
   body: string;
   category: string;
   topics: string[];
-  region?: string;
+  region: string;
 }
 
 /**

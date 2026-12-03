@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildKnowledgeMigrationPatch,
   classifyKnowledgeDocument,
+  hasCompletePublicKnowledgeMetadata,
   MIGRATION_CATEGORY_RULES,
   MIGRATION_TOPIC_RULES,
   PERSISTED_CATEGORY_REWRITES,
@@ -26,6 +27,41 @@ test("migration classification is deterministic and produces valid taxonomy iden
     "efficient_irrigation",
     "rainwater_harvesting",
   ]);
+});
+
+test("Issue #282 public metadata invariant accepts only complete active metadata", () => {
+  assert.equal(
+    hasCompletePublicKnowledgeMetadata({
+      category: "other",
+      topics: ["water_reuse"],
+      region: "Bihar",
+    }),
+    true,
+  );
+  assert.equal(
+    hasCompletePublicKnowledgeMetadata({
+      category: "other",
+      topics: [],
+      region: "Bihar",
+    }),
+    false,
+  );
+  assert.equal(
+    hasCompletePublicKnowledgeMetadata({
+      category: "other",
+      topics: ["water_reuse"],
+      region: "   ",
+    }),
+    false,
+  );
+  assert.equal(
+    hasCompletePublicKnowledgeMetadata({
+      category: "retired-category",
+      topics: ["water_reuse"],
+      region: "Bihar",
+    }),
+    false,
+  );
 });
 
 test("classification covers every active Category with representative vectors", () => {

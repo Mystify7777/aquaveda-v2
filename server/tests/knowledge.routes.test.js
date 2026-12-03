@@ -110,6 +110,7 @@ async function makeDraft(accessToken) {
         body: "How to set up drip irrigation.",
         category: "agriculture_irrigation",
         topics: ["efficient_irrigation"],
+        region: "Bihar",
       },
   });
   return res.json.data;
@@ -120,7 +121,7 @@ describe("POST /api/v1/knowledge", () => {
     const { accessToken } = await makeAuthedUser("USER");
     const res = await request("POST", "/api/v1/knowledge", {
       cookies: authCookie(accessToken),
-      body: { title: "Drip irrigation basics", body: "How to set up drip irrigation.", category: "agriculture_irrigation" },
+      body: { title: "Drip irrigation basics", body: "How to set up drip irrigation.", category: "agriculture_irrigation", topics: ["efficient_irrigation"], region: "Bihar" },
     });
 
     assert.equal(res.status, 201);

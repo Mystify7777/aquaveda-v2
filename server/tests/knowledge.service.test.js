@@ -35,6 +35,7 @@ async function makeDraft(author = fakeActor("USER")) {
     body: "How to set up a low-cost system",
     category: "agriculture_irrigation",
     topics: ["efficient_irrigation"],
+    region: "Bihar",
   });
   return { knowledge, author };
 }
@@ -101,6 +102,48 @@ describe("knowledge.service — createKnowledge", () => {
 
 });
 
+describe("knowledge.service — complete discovery metadata (Issue #282)", () => {
+  it("requires at least one active Topic and a non-empty Region on create", async () => {
+    const actor = fakeActor("USER");
+
+    await assert.rejects(
+      () => createKnowledge(actor, {
+        title: "Missing topic",
+        body: "Body",
+        category: "other",
+        topics: [],
+        region: "Bihar",
+      }),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+
+    await assert.rejects(
+      () => createKnowledge(actor, {
+        title: "Missing region",
+        body: "Body",
+        category: "other",
+        topics: ["water_reuse"],
+        region: "   ",
+      }),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+  });
+
+  it("rejects unknown or retired Topic values as incomplete metadata", async () => {
+    const actor = fakeActor("USER");
+    await assert.rejects(
+      () => createKnowledge(actor, {
+        title: "Invalid topic",
+        body: "Body",
+        category: "other",
+        topics: ["not-a-topic"],
+        region: "Bihar",
+      }),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+  });
+});
+
 describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
   it("requires an active canonical Category and deduplicates canonical Topics", async () => {
     const actor = fakeActor("USER");
@@ -109,11 +152,12 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
       body: "Collect roof runoff.",
       category: "water_conservation",
       topics: ["rainwater_harvesting", "rainwater_harvesting", "efficient_irrigation"],
+      region: "Bihar",
     });
 
     assert.equal(knowledge.category, "water_conservation");
     assert.deepEqual(knowledge.topics, ["rainwater_harvesting", "efficient_irrigation"]);
-    assert.equal(knowledge.regionKey, "");
+    assert.equal(knowledge.regionKey, "bihar");
   });
 
   it("rejects aliases, retired/unknown Categories, and non-canonical Topics", async () => {
@@ -124,7 +168,8 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
         title: "t",
         body: "b",
         category: "water conservation",
-        topics: [],
+        topics: ["rainwater_harvesting"],
+        region: "Bihar",
       }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
     );
@@ -134,7 +179,8 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
         title: "t",
         body: "b",
         category: "not-a-category",
-        topics: [],
+        topics: ["rainwater_harvesting"],
+        region: "Bihar",
       }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
     );
@@ -145,6 +191,7 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
         body: "b",
         category: "other",
         topics: ["rain water harvesting"],
+        region: "Bihar",
       }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
     );
@@ -156,7 +203,7 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
       title: "t",
       body: "b",
       category: "other",
-      topics: [],
+      topics: ["rainwater_harvesting"],
       region: "  Bihar\u00a0 ",
       regionKey: "attacker-controlled",
     });
@@ -183,6 +230,21 @@ describe("knowledge.service — submitForReview", () => {
         return true;
       },
     );
+  });
+
+  it("rejects an incomplete draft before it can enter public review", async () => {
+    const { knowledge, author } = await makeDraft();
+    await Knowledge.updateOne(
+      { _id: knowledge._id },
+      { $set: { topics: [], region: "   " } },
+    );
+
+    await assert.rejects(
+      () => submitForReview(author, knowledge._id),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+    const current = await Knowledge.findById(knowledge._id);
+    assert.equal(current.status, "draft");
   });
 
   it("submitting a non-draft document fails with INVALID_STATE", async () => {
@@ -230,6 +292,29 @@ describe("knowledge.service — approve", () => {
         return true;
       },
     );
+  });
+
+  it("rejects incomplete legacy metadata even when the document is pending review", async () => {
+    const author = fakeActor("USER");
+    const expert = fakeActor("EXPERT");
+    const knowledge = await Knowledge.create({
+      title: "Incomplete legacy article",
+      body: "Body",
+      category: "other",
+      topics: [],
+      region: "   ",
+      regionKey: "",
+      author: author.id,
+      status: "pending_review",
+      reviewHistory: [],
+    });
+
+    await assert.rejects(
+      () => approve(expert, knowledge._id),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+    const current = await Knowledge.findById(knowledge._id);
+    assert.equal(current.status, "pending_review");
   });
 
   it("approving a draft (not pending_review) fails with INVALID_STATE", async () => {
@@ -353,6 +438,9 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
       title: "Legacy article",
       body: "Legacy body",
       region: "Bihar",
+      regionKey: "bihar",
+      category: "other",
+      topics: ["water_reuse"],
       author: author.id,
       status: "rejected",
       reviewHistory: [],
@@ -360,21 +448,32 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
     return { knowledge: legacy, author };
   }
 
-  it("requires a valid Category when revising a legacy rejected record without one", async () => {
-    const { knowledge, author } = await makeRejectedLegacy();
+  it("requires complete discovery metadata when revising a legacy rejected record", async () => {
+    const author = fakeActor("USER");
+    const legacy = await Knowledge.create({
+      title: "Legacy article",
+      body: "Legacy body",
+      region: "Bihar",
+      author: author.id,
+      status: "rejected",
+      reviewHistory: [],
+    });
 
     await assert.rejects(
-      () => revise(author, knowledge._id, { title: "Revised" }),
+      () => revise(author, legacy._id, { title: "Revised" }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
     );
 
-    const revised = await revise(author, knowledge._id, {
+    const revised = await revise(author, legacy._id, {
       title: "Revised",
       category: "other",
-      topics: [],
+      topics: ["water_reuse"],
+      region: "Bihar",
     });
     assert.equal(revised.status, "draft");
     assert.equal(revised.category, "other");
+    assert.deepEqual(revised.topics, ["water_reuse"]);
+    assert.equal(revised.region, "Bihar");
   });
 
   it("recomputes regionKey from stored Region even when the client supplies one", async () => {
@@ -385,7 +484,7 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
       region: "Bihar",
       regionKey: "wrong-key",
       category: "other",
-      topics: [],
+      topics: ["water_reuse"],
       author: author.id,
       status: "rejected",
       reviewHistory: [],
@@ -404,7 +503,7 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
       region: "Bihar",
       regionKey: "bihar",
       category: "other",
-      topics: [],
+      topics: ["water_reuse"],
       author: author.id,
       status: "rejected",
       reviewHistory: [],
@@ -426,7 +525,7 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
     });
     assert.equal(revised.title, "Corrected title");
     assert.equal(revised.category, "water_conservation");
-    assert.deepEqual(revised.topics, []);
+    assert.deepEqual(revised.topics, ["water_reuse"]);
     assert.equal(revised.region, "Bihar");
     assert.equal(revised.regionKey, "bihar");
     assert.equal(revised.status, "draft");
@@ -478,7 +577,8 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
       await assert.rejects(
         () => revise(author, knowledge._id, {
           category: "agriculture_irrigation",
-          topics: [],
+          topics: ["efficient_irrigation"],
+          region: "Bihar",
         }),
         (err) => err.code === DomainErrorCode.STATE_RACE,
       );
@@ -499,6 +599,8 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
       title: "Legacy article",
       body: "Legacy body",
       region: "Bihar",
+      category: "other",
+      topics: ["water_reuse"],
       author: author.id,
       status: "rejected",
       reviewHistory: [],
@@ -534,7 +636,8 @@ describe("knowledge.service — revision taxonomy invariants (Issue #231)", () =
     const current = await Knowledge.findById(legacy._id).lean();
     assert.equal(current.region, "Jharkhand");
     assert.equal(current.regionKey, "jharkhand-concurrent");
-    assert.equal(current.category, undefined);
+    assert.equal(current.category, "other");
+    assert.deepEqual(current.topics, ["water_reuse"]);
     assert.equal(current.status, "rejected");
   });
 });
@@ -585,17 +688,17 @@ describe("listApprovedKnowledge (Issue #48 — public read)", () => {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
 
-    const draft = await createKnowledge(author, { title: "draft", body: "b", category: "other" });
+    const draft = await createKnowledge(author, { title: "draft", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
 
-    const toApprove = await createKnowledge(author, { title: "to-approve", body: "b", category: "other" });
+    const toApprove = await createKnowledge(author, { title: "to-approve", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
     await submitForReview(author, toApprove._id);
     await approve(expert, toApprove._id);
 
-    const toReject = await createKnowledge(author, { title: "to-reject", body: "b", category: "other" });
+    const toReject = await createKnowledge(author, { title: "to-reject", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
     await submitForReview(author, toReject._id);
     await reject(expert, toReject._id, "needs work");
 
-    const pending = await createKnowledge(author, { title: "pending", body: "b", category: "other" });
+    const pending = await createKnowledge(author, { title: "pending", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
     await submitForReview(author, pending._id);
 
     const result = await listApprovedKnowledge();
@@ -608,9 +711,30 @@ describe("listApprovedKnowledge (Issue #48 — public read)", () => {
     assert.equal(result.total, 1);
   });
 
+  it("excludes incomplete legacy approved records from public reads", async () => {
+    const legacy = await Knowledge.create({
+      title: "Incomplete legacy",
+      body: "Legacy body",
+      category: "other",
+      topics: [],
+      region: "",
+      regionKey: "",
+      author: fakeObjectId(),
+      status: "approved",
+      reviewHistory: [],
+    });
+
+    const result = await listApprovedKnowledge();
+    assert.equal(result.total, 0);
+    await assert.rejects(
+      () => getApprovedKnowledgeById(legacy._id),
+      (err) => err.code === DomainErrorCode.NOT_FOUND,
+    );
+  });
+
   it("cannot be made to return non-approved content via any query parameter — no status parameter exists", async () => {
     const author = fakeActor("USER");
-    await createKnowledge(author, { title: "draft", body: "b", category: "other" });
+    await createKnowledge(author, { title: "draft", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
 
     // listApprovedKnowledge only accepts {page, limit} — passing an
     // arbitrary extra key (as if trying to smuggle a status override)
@@ -624,7 +748,7 @@ describe("listApprovedKnowledge (Issue #48 — public read)", () => {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
     for (let i = 0; i < 3; i++) {
-      const k = await createKnowledge(author, { title: `k${i}`, body: "b", category: "other" });
+      const k = await createKnowledge(author, { title: `k${i}`, body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
       await submitForReview(author, k._id);
       await approve(expert, k._id);
     }
@@ -641,8 +765,8 @@ describe("listApprovedKnowledge — Learn discovery (Issue #232)", () => {
     title,
     body,
     category = "other",
-    topics = [],
-    region = "",
+    topics = ["water_reuse"],
+    region = "Bihar",
   }) {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
@@ -895,7 +1019,7 @@ describe("getKnowledgeTaxonomyMetadata — Learn taxonomy metadata (Issue #233)"
       title: `Metadata ${region}`,
       body: "Region facet fixture",
       category: "other",
-      topics: [],
+      topics: ["water_reuse"],
       region,
       regionKey,
       author: author.id,
@@ -968,9 +1092,9 @@ describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)",
   async function makeApproved({
     title,
     category = "other",
-    topics = [],
-    region = "",
-    regionKey = undefined,
+    topics = ["water_reuse"],
+    region = "Bihar",
+    regionKey = "bihar",
   }) {
     return Knowledge.create({
       title,
@@ -997,7 +1121,7 @@ describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)",
     const categoryOnly = await makeApproved({
       title: "Category match",
       category: "agriculture_irrigation",
-      topics: [],
+      topics: ["water_treatment"],
       region: "Jharkhand",
       regionKey: "jharkhand",
     });
@@ -1017,8 +1141,8 @@ describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)",
     });
     const regionOnly = await makeApproved({
       title: "Region only",
-      category: "water_conservation",
-      topics: [],
+      category: "other",
+      topics: ["water_treatment"],
       region: "Bihar",
       regionKey: "bihar",
     });
@@ -1077,18 +1201,22 @@ describe("getRelatedKnowledge (Issue #237 — deterministic related Knowledge)",
     const source = await makeApproved({
       title: "Eligible source",
       category: "water_conservation",
+      topics: ["rainwater_harvesting"],
+      region: "Bihar",
       regionKey: "bihar",
     });
     await makeApproved({
       title: "Legacy region-only",
       category: null,
       topics: [],
+      region: "Bihar",
       regionKey: "bihar",
     });
     const eligible = await makeApproved({
       title: "Active category region-only",
       category: "other",
-      topics: [],
+      topics: ["water_reuse"],
+      region: "Bihar",
       regionKey: "bihar",
     });
 

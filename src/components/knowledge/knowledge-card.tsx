@@ -52,7 +52,7 @@ export function KnowledgeCard({
           {userTextPreview(article.body)}
         </p>
 
-        {(article.category || topics.length > 0) && (
+        {(article.category || topics.length > 0 || article.region.trim()) && (
           <div className="flex flex-wrap items-center gap-2" aria-label="Article taxonomy">
             {article.category &&
               (learnState && activeCategories.has(article.category.slug) ? (
@@ -99,6 +99,11 @@ export function KnowledgeCard({
                 aria-label={`${hiddenTopicCount} more topics`}
               >
                 +{hiddenTopicCount}
+              </span>
+            )}
+            {article.region.trim() && (
+              <span className="text-muted-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                {article.region.trim()}
               </span>
             )}
           </div>

@@ -17,6 +17,7 @@ import {
   getActiveCategories,
   getActiveTopics,
 } from "../domain/knowledge-taxonomy.js";
+import { hasCompletePublicKnowledgeMetadata } from "../domain/knowledge-migration.js";
 import {
   REGION_ALIASES,
   normalizeRegionBase,
@@ -62,11 +63,73 @@ function resolveCanonicalTopic(value) {
 }
 
 /**
+ * Public-approval discovery invariant (Issue #282 / ADR-0011).
+ *
+ * Approved Knowledge must expose exactly one active Category, at least one
+ * active Topic, and a non-empty Region display value. This is intentionally
+ * enforced at the service boundary as well as Zod because services are
+ * directly callable by tests, scripts, and other trusted code paths.
+ */
+export function assertCompletePublicKnowledgeMetadata({ category, topics, region } = {}) {
+  const resolvedCategory = resolveCanonicalCategory(category);
+  if (!resolvedCategory) {
+    throw new DomainError(
+      DomainErrorCode.VALIDATION_FAILED,
+      "category must be exactly one active canonical taxonomy value",
+      { field: "category" },
+    );
+  }
+
+  if (!Array.isArray(topics) || topics.length === 0) {
+    throw new DomainError(
+      DomainErrorCode.VALIDATION_FAILED,
+      "at least one active canonical topic is required",
+      { field: "topics" },
+    );
+  }
+
+  const seenTopics = new Set();
+  for (const rawTopic of topics) {
+    const resolvedTopic = resolveCanonicalTopic(rawTopic);
+    if (!resolvedTopic) {
+      throw new DomainError(
+        DomainErrorCode.VALIDATION_FAILED,
+        "topics must contain only active canonical taxonomy values",
+        { field: "topics", value: rawTopic },
+      );
+    }
+    seenTopics.add(resolvedTopic.slug);
+  }
+
+  if (seenTopics.size === 0) {
+    throw new DomainError(
+      DomainErrorCode.VALIDATION_FAILED,
+      "at least one active canonical topic is required",
+      { field: "topics" },
+    );
+  }
+
+  if (typeof region !== "string" || region.trim().length === 0) {
+    throw new DomainError(
+      DomainErrorCode.VALIDATION_FAILED,
+      "region is required and must be non-empty",
+      { field: "region" },
+    );
+  }
+
+  return {
+    category: resolvedCategory.slug,
+    topics: [...seenTopics],
+    region: region.trim(),
+  };
+}
+
+/**
  * createKnowledge(actorContext, payload)
  *
- * payload: { title, body, category, topics?, region? }.
- * Category and supplied Topics must be ACTIVE canonical taxonomy slugs.
- * Region remains a display value and regionKey is derived server-side.
+ * payload: { title, body, category, topics, region }.
+ * Category and Topics must be ACTIVE canonical taxonomy slugs and Region must
+ * be non-empty. Region remains a display value and regionKey is derived server-side.
  * Lifecycle, author, reviewHistory, and derived fields are server-owned.
  */
 export async function createKnowledge(actorContext, payload) {
@@ -108,16 +171,21 @@ export async function createKnowledge(actorContext, payload) {
   }
 
   const region = typeof payload?.region === "string" ? payload.region : "";
-  const regionKey = normalizeRegionKey(region);
+  const completeMetadata = assertCompletePublicKnowledgeMetadata({
+    category: category.slug,
+    topics,
+    region,
+  });
+  const regionKey = normalizeRegionKey(completeMetadata.region);
 
   try {
     const knowledge = await Knowledge.create({
       title: payload.title,
       body: payload.body,
-      region,
+      region: completeMetadata.region,
       regionKey,
-      category: category.slug,
-      topics,
+      category: completeMetadata.category,
+      topics: completeMetadata.topics,
       author: actorContext.id,
       status: "draft",
       reviewHistory: [],
@@ -168,6 +236,12 @@ export async function submitForReview(actorContext, knowledgeId) {
       "only the author may submit a Knowledge article for review",
     );
   }
+
+  assertCompletePublicKnowledgeMetadata({
+    category: knowledge.category,
+    topics: knowledge.topics,
+    region: knowledge.region,
+  });
 
   const updated = await Knowledge.findOneAndUpdate(
     { _id: knowledgeId, status: "draft" },
@@ -223,6 +297,12 @@ export async function approve(actorContext, knowledgeId) {
   if (String(knowledge.author) === String(actorContext.id)) {
     throw forbidden("an author may not approve their own Knowledge submission");
   }
+
+  assertCompletePublicKnowledgeMetadata({
+    category: knowledge.category,
+    topics: knowledge.topics,
+    region: knowledge.region,
+  });
 
   const now = new Date();
   const updated = await Knowledge.findOneAndUpdate(
@@ -429,8 +509,15 @@ export async function revise(actorContext, knowledgeId, updatedContent) {
   allowedFields.topics = topics;
 
   const region = typeof content.region === "string" ? content.region : (knowledge.region ?? "");
-  allowedFields.region = region;
-  allowedFields.regionKey = normalizeRegionKey(region);
+  const completeMetadata = assertCompletePublicKnowledgeMetadata({
+    category: categorySlug,
+    topics,
+    region,
+  });
+  allowedFields.category = completeMetadata.category;
+  allowedFields.topics = completeMetadata.topics;
+  allowedFields.region = completeMetadata.region;
+  allowedFields.regionKey = normalizeRegionKey(completeMetadata.region);
 
   // Protect exactly the state this revision was based on. Comparing array
   // values in the MongoDB filter prevents a delayed save from replacing a
@@ -502,7 +589,12 @@ export async function revise(actorContext, knowledgeId, updatedContent) {
  * cannot bypass the public query contract.
  */
 export function buildApprovedKnowledgeFilter({ q, category, topic = [], region = [] } = {}) {
-  const filter = { status: "approved" };
+  const filter = {
+    status: "approved",
+    category: { $in: getActiveCategories().map(({ slug }) => slug) },
+    topics: { $in: getActiveTopics().map(({ slug }) => slug) },
+    regionKey: { $nin: ["", null] },
+  };
 
   if (category !== undefined) {
     const resolvedCategory = getAssignableCategory(category);
@@ -659,7 +751,9 @@ export function selectRegionDisplayLabel({ key, labels, aliases = REGION_ALIASES
 export async function getKnowledgeTaxonomyMetadata() {
   const approvedRegions = await Knowledge.find({
     status: "approved",
-    regionKey: { $exists: true, $nin: [""] },
+    category: { $in: getActiveCategories().map(({ slug }) => slug) },
+    topics: { $in: getActiveTopics().map(({ slug }) => slug) },
+    regionKey: { $exists: true, $nin: ["", null] },
   })
     .select("region regionKey")
     .lean();
@@ -753,10 +847,9 @@ export function buildRelatedKnowledgePipeline(source, limit = RELATED_KNOWLEDGE_
       $match: {
         status: "approved",
         _id: { $ne: source._id },
-        $or: [
-          { category: { $in: activeCategories } },
-          { topics: { $in: activeTopics } },
-        ],
+        category: { $in: activeCategories },
+        topics: { $in: activeTopics },
+        regionKey: { $nin: ["", null] },
       },
     },
     {
@@ -833,7 +926,7 @@ export async function getApprovedKnowledgeById(knowledgeId) {
   } catch (err) {
     throw wrapMongooseValidationError(err);
   }
-  if (!knowledge || knowledge.status !== "approved") {
+  if (!knowledge || knowledge.status !== "approved" || !hasCompletePublicKnowledgeMetadata(knowledge)) {
     throw notFound(`Knowledge ${knowledgeId} not found`);
   }
   return knowledge;

@@ -24,7 +24,7 @@ Every Knowledge article has exactly one primary Category.
 
 ## Topic
 
-An article may have zero or more Topic tags.
+Every publicly approvable article must have at least one active Topic tag.
 
 | Slug | Display name | Status |
 |---|---|---|
@@ -107,15 +107,13 @@ Existing Knowledge records are backfilled by the migration script
   active slugs cannot be rewrite sources; rewrite chains/cycles are rejected.
   Applying a rewrite twice is a no-op because the canonical target is no longer
   a rewrite source.
-- Invalid taxonomy does not block unrelated missing fields. For example, a
-  missing `regionKey` is still backfilled when Category/Topic needs review.
+- Invalid taxonomy does not block unrelated missing fields. A missing `regionKey` is still backfilled when Category/Topic needs review. Public-approval remediation is handled separately: incomplete approved records are demoted to `draft` so authors can complete metadata without silently rewriting content.
 - Topic rewrites preserve unresolved identities and deduplicate the resulting
   canonical list. Unresolved values remain visible in the audit report and are
   not silently discarded.
 - Region display text is never modified. `regionKey` is generated only when
   missing through the shared ADR-0011 normalization utility.
-- Blank Region values are reported separately. Non-blank normalized Region
-  keys remain distinct unless a reviewed explicit alias exists.
+- Blank Region values are reported separately and make an article ineligible for public approval. Non-blank normalized Region keys remain distinct unless a reviewed explicit alias exists.
 - The migration uses native MongoDB updates that set only the new metadata
   fields, so lifecycle state, author, timestamps, and review history are not
   touched.
@@ -153,3 +151,8 @@ discovery dimensions over a target number of terms.
 This file and the executable module must be updated together for vocabulary
 changes. The vocabulary tests enforce both the source-controlled identity
 sets and the absence of rejected near-duplicate terms.
+
+
+## Public approval invariant (Issue #282)
+
+A Knowledge article is eligible for public approval only when it has exactly one active Category, at least one active Topic, and a non-empty Region display value. Create, revise, submit, and approve service paths enforce this invariant. Existing incomplete approved records are audited and deterministically returned to `draft` by `server/scripts/migrate-knowledge-public-metadata.js`; the migration is dry-run by default and requires `--apply` for mutation.

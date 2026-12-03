@@ -15,8 +15,8 @@ export const EMPTY_KNOWLEDGE_DRAFT: KnowledgeDraftValues = { title: "", body: ""
 
 /**
  * Advisory frontend-boundary validation mirroring server
- * createKnowledgeSchema (title/body required, trimmed). The backend
- * remains authoritative.
+ * createKnowledgeSchema (title/body/Category/Topic/Region required, trimmed).
+ * The backend remains authoritative.
  */
 export function validateKnowledgeDraft(
   values: KnowledgeDraftValues,
@@ -30,6 +30,8 @@ export function validateKnowledgeDraft(
   if (!title) errors.title = "Title is required.";
   if (!body) errors.body = "Body is required.";
   if (!category) errors.category = "Category is required.";
-  if (errors.title || errors.body || errors.category) return { ok: false, errors };
-  return { ok: true, payload: { title, body, category, topics, ...(region ? { region } : {}) } };
+  if (topics.length === 0) errors.topics = "At least one topic is required.";
+  if (!region) errors.region = "Region is required.";
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, payload: { title, body, category, topics, region } };
 }

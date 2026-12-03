@@ -13,6 +13,7 @@
     "provision:admin": "node scripts/provision-admin.js",
     "bootstrap:admin": "node scripts/bootstrap-admin.js",
     "backfill:account-state": "node scripts/backfill-account-state.js",
+    "backfill:knowledge-public-metadata": "node scripts/migrate-knowledge-public-metadata.js",
     "verify:models": "node scripts/verify-models.js",
     "verify:validation": "node scripts/verify-validation.js",
     "verify:cookie-config": "node scripts/verify-cookie-config.js",

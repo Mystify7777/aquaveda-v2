@@ -33,7 +33,9 @@ const ARTICLE: KnowledgeArticle = {
   _id: "k1",
   title: "Drip irrigation",
   body: "Line one\nLine two",
-  region: "",
+  region: "Bihar",
+  category: { slug: "water_conservation", displayName: "Water Conservation" },
+  topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
   status: "approved",
   author: { _id: "u1", name: "Asha", role: "USER" },
   reviewHistory: [

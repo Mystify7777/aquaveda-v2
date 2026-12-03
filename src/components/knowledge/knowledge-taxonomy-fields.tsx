@@ -77,8 +77,8 @@ export function KnowledgeTaxonomyFields({
       </fieldset>
 
       <fieldset disabled={disabled} className="space-y-2">
-        <legend className="text-sm font-medium">Topics / Tags</legend>
-        <p className="text-muted-foreground text-xs">Select zero or more active topics.</p>
+        <legend className="text-sm font-medium">Topics / Tags <span aria-hidden="true">*</span></legend>
+        <p className="text-muted-foreground text-xs">Select at least one active topic.</p>
         {retiredTopics.length > 0 && (
           <div className="rounded-md border border-dashed px-3 py-2 text-sm">
             <p className="font-medium">Retired topics</p>
@@ -112,7 +112,7 @@ export function KnowledgeTaxonomyFields({
 
       <div className="space-y-2">
         <label htmlFor="knowledge-region" className="text-sm font-medium">
-          Region
+          Region <span aria-hidden="true">*</span>
         </label>
         <Input
           id="knowledge-region"
@@ -120,6 +120,8 @@ export function KnowledgeTaxonomyFields({
           onChange={(event) => onRegionChange(event.target.value)}
           disabled={disabled}
           placeholder="e.g. Bihar"
+          required
+          aria-required="true"
         />
         <p className="text-muted-foreground text-xs">
           Keep the original region display value. Matching normalization is handled by the backend.

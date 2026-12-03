@@ -85,7 +85,7 @@ async function makeUser(role = "USER", name = `Person ${++seq}`) {
 async function draftVia(u, title = "Drip irrigation") {
   const res = await request("POST", "/api/v1/knowledge", {
     token: u.token,
-    body: { title, body: `Body of ${title}`, category: "agriculture_irrigation" },
+    body: { title, body: `Body of ${title}`, category: "agriculture_irrigation", topics: ["efficient_irrigation"], region: "Bihar" },
   });
   return res.json.data;
 }

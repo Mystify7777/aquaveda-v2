@@ -25,7 +25,9 @@ function issue(description: string): IssueDetailData {
 }
 function article(body: string): KnowledgeArticle {
   return {
-    _id: "k1", title: "Drip irrigation", body, region: "", status: "approved",
+    _id: "k1", title: "Drip irrigation", body, region: "Bihar", status: "approved",
+    category: { slug: "water_conservation", displayName: "Water Conservation" },
+    topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
     author: ACTOR, reviewHistory: [], createdAt: TS, updatedAt: TS,
   };
 }

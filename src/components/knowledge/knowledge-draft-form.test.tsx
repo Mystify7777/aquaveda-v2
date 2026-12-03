@@ -26,6 +26,8 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/^title/i), "Drip irrigation");
   await user.type(screen.getByLabelText(/^body/i), "Steps to set it up");
   await user.selectOptions(screen.getByLabelText("Category"), "water_conservation");
+  await user.click(screen.getByLabelText("Water reuse"));
+  await user.type(screen.getByLabelText(/^region/i), "Bihar");
 }
 
 const submit = () => screen.getByRole("button", { name: "Save draft" });
@@ -55,6 +57,8 @@ describe("KnowledgeDraftForm", () => {
     expect(mockCreateKnowledge).not.toHaveBeenCalled();
     expect(await screen.findByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
+    expect(screen.getByText("At least one topic is required.")).toBeInTheDocument();
+    expect(screen.getByText("Region is required.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^title/i)).toHaveFocus();
     expect(screen.getByLabelText(/^title/i)).toHaveAttribute("aria-invalid", "true");
   });
@@ -67,7 +71,13 @@ describe("KnowledgeDraftForm", () => {
     await fill(user);
     await user.click(submit());
     expect(mockCreateKnowledge).toHaveBeenCalledTimes(1);
-    expect(mockCreateKnowledge).toHaveBeenCalledWith({ title: "Drip irrigation", body: "Steps to set it up", category: "water_conservation", topics: [] });
+    expect(mockCreateKnowledge).toHaveBeenCalledWith({
+      title: "Drip irrigation",
+      body: "Steps to set it up",
+      category: "water_conservation",
+      topics: ["water_reuse"],
+      region: "Bihar",
+    });
     expect(await screen.findByText("Draft saved")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/not been submitted for review/i);
     await user.click(screen.getByRole("button", { name: "Write another" }));

@@ -18,9 +18,11 @@ The product needs a durable discovery model that distinguishes broad subject, sp
 
 AquaVeda uses three separate discovery dimensions:
 
-1. **Category:** exactly one primary category per Knowledge article.
-2. **Topic tags:** zero or more canonical, reusable topic tags per article.
-3. **Region:** a separate geographic facet; geography is not encoded as a topic tag.
+1. **Category:** exactly one active primary category per Knowledge article.
+2. **Topic tags:** at least one active canonical, reusable topic tag per Knowledge article.
+3. **Region:** exactly one non-empty geographic display value per Knowledge article; geography is not encoded as a topic tag.
+
+A Knowledge article may exist internally in incomplete or legacy form, but it is not eligible for public approval until all three discovery dimensions are complete. Publicly approved Knowledge therefore has exactly one active Category, at least one active Topic, and a non-empty Region display value.
 
 The v1 Category and Topic vocabulary is application-owned and source-controlled. No dedicated taxonomy collection and no arbitrary user-created public tags are introduced.
 
@@ -72,7 +74,7 @@ The test-vector fixture is owned alongside the shared utility and consumed by bo
 
 - Do not assume different geographic descriptions refer to the same place. For example, `Bihar` and `Bihar, India` remain distinct unless an explicit, reviewed alias maps them together.
 - Aliases are explicit, source-controlled mappings from known base-normalized input variants to one canonical matching key. Alias targets must themselves be valid canonical keys and alias chains are not allowed.
-- Empty/whitespace-only region is unclassified and is not a selectable region facet.
+- Empty/whitespace-only region is incomplete metadata and is not eligible for public approval or a selectable region facet.
 - Values not covered by aliases remain distinct under their base-normalized key. Migration reports blanks and distinct legacy values; it must not guess.
 - Multi-region articles are out of scope for v1.
 
@@ -182,7 +184,7 @@ Only candidates with score greater than zero qualify. Therefore a candidate with
 
 ## Compatibility
 
-This ADR does not change Knowledge lifecycle states, review authority, author/reviewer rules, approved-only public visibility, authentication boundaries, or existing Knowledge route ownership. It extends Knowledge metadata and discovery behavior only.
+This ADR changes the Knowledge discovery invariant for public approval: an approved article must have exactly one active Category, at least one active Topic, and a non-empty Region display value. Existing incomplete approved records are treated as legacy exceptions during migration and are deterministically returned to `draft` so they cannot remain publicly visible until remediated. Normal lifecycle states, review authority, author/reviewer rules, authentication boundaries, and route ownership remain unchanged.
 
 ## Implementation boundaries
 

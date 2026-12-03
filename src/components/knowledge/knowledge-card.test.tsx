@@ -138,16 +138,16 @@ describe("KnowledgeCard taxonomy navigation", () => {
     expect(screen.getByText("+1")).toHaveAttribute("aria-label", "1 more topics");
   });
 
-  it("renders validly when taxonomy is missing or empty", () => {
+  it("always renders Region as part of the public taxonomy metadata", () => {
     render(
       <KnowledgeCard
-        article={article({ category: undefined, topics: [] })}
+        article={article({ region: "Bihar", category: undefined, topics: [] })}
         learnState={baseState}
         taxonomy={{ ...taxonomy, categories: [], topics: [] }}
       />,
     );
 
-    expect(screen.getByRole("link", { name: "Water article" })).toHaveAttribute("href", "/learn/k1");
-    expect(screen.queryByLabelText("Article taxonomy")).not.toBeInTheDocument();
+    expect(screen.getByText("Bihar")).toBeInTheDocument();
+    expect(screen.getByLabelText("Article taxonomy")).toBeInTheDocument();
   });
 });

@@ -9,18 +9,18 @@ import {
 /**
  * Knowledge request-shape validation.
  *
- * Create requires title, body, and an active canonical Category. Topics
- * default to an empty list and, when supplied, must be non-empty strings.
- * Canonical taxonomy identity and active status are checked by the service
- * against the authoritative application-owned taxonomy registry.
+ * Create requires title, body, an active canonical Category, at least one
+ * Topic, and a non-empty Region. Canonical taxonomy identity and active
+ * status are checked by the service against the authoritative application-
+ * owned taxonomy registry.
  */
 export const createKnowledgeSchema = z.object({
   title: z.string().trim().min(1, "title is required"),
   body: z.string().trim().min(1, "body is required"),
   category: z.string().trim().min(1, "category is required"),
-  topics: z.array(z.string().trim().min(1, "topic must not be empty")).default([]),
+  topics: z.array(z.string().trim().min(1, "topic must not be empty")).min(1, "at least one topic is required"),
   // Region is a freeform display value; regionKey is derived server-side.
-  region: z.string().trim().optional(),
+  region: z.string().trim().min(1, "region is required"),
 });
 
 /**
@@ -97,9 +97,9 @@ export const rejectKnowledgeSchema = z.object({
  *
  * Mirrors revise(actorContext, knowledgeId, updatedContent): each supported
  * content/taxonomy field is optional so an author can change only what needs
- * correction. The service validates active canonical Category/Topic values,
- * requires an explicit Category for legacy records that have none, and
- * recomputes regionKey from the resulting display Region. Lifecycle,
+ * correction. The service validates the resulting complete discovery
+ * metadata, so a rejected legacy record cannot return to draft with an
+ * incomplete public-approval payload. Lifecycle,
  * ownership, moderation, and derived fields are never accepted here.
  */
 export const reviseKnowledgeSchema = z.object({

@@ -111,7 +111,7 @@ async function makeExpertViaHttp(admin, name = "Expert") {
 const KN = "/api/v1/knowledge";
 
 async function submitted(author, title = "Drip irrigation") {
-  const created = await request("POST", KN, { token: author.token, body: { title, body: `Body of ${title}`, category: "agriculture_irrigation" } });
+  const created = await request("POST", KN, { token: author.token, body: { title, body: `Body of ${title}`, category: "agriculture_irrigation", topics: ["efficient_irrigation"], region: "Bihar" } });
   assert.equal(created.status, 201);
   assert.equal(created.json.data.status, "draft");
   const id = created.json.data._id;

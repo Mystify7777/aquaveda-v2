@@ -15,7 +15,9 @@ const SAMPLE_ARTICLE = {
   _id: "k-1",
   title: "Drip irrigation basics",
   body: "How to set up drip irrigation.",
-  region: "",
+  region: "Bihar",
+  category: { slug: "water_conservation", displayName: "Water conservation" },
+  topics: [{ slug: "water_reuse", displayName: "Water reuse" }],
   status: "approved",
   author: { _id: "user-1", name: "Author", role: "USER" },
   reviewHistory: [],
@@ -112,7 +114,7 @@ describe("createKnowledge", () => {
       201,
     );
     const { createKnowledge } = await import("@/lib/api/knowledge");
-    await expect(createKnowledge({ title: "T", body: "B", category: "other", topics: [], region: "Bihar" })).resolves.toMatchObject({ _id: "k-2", status: "draft" });
+    await expect(createKnowledge({ title: "T", body: "B", category: "other", topics: ["water_reuse"], region: "Bihar" })).resolves.toMatchObject({ _id: "k-2", status: "draft" });
     const [url, init] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(String(url)).toContain("/api/v1/knowledge");
     expect(init).toMatchObject({

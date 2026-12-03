@@ -52,6 +52,23 @@ const activeTopicSlugs = new Set(
   KNOWLEDGE_TOPICS.filter((term) => term.status === "ACTIVE").map((term) => term.slug),
 );
 
+/**
+ * Issue #282 public-approval invariant, kept pure so migration and tests can
+ * audit persisted records without importing the service layer.
+ */
+export function hasCompletePublicKnowledgeMetadata(document = {}) {
+  const categoryComplete =
+    typeof document.category === "string" && activeCategorySlugs.has(document.category);
+  const topicsComplete =
+    Array.isArray(document.topics) &&
+    document.topics.length > 0 &&
+    document.topics.every((topic) => typeof topic === "string" && activeTopicSlugs.has(topic));
+  const regionComplete =
+    typeof document.region === "string" && document.region.trim().length > 0;
+
+  return categoryComplete && topicsComplete && regionComplete;
+}
+
 export function validatePersistedRewriteMap(rewrites, activeSlugs, kind) {
   for (const [source, target] of Object.entries(rewrites)) {
     if (!source || !target || source === target) {

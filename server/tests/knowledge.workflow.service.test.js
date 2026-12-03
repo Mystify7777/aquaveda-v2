@@ -43,7 +43,13 @@ async function makeActor(role = "USER", name = `Person ${++seq}`) {
 }
 
 const draftOf = (actor, title = "Drip irrigation") =>
-  createKnowledge(actor, { title, body: `Body of ${title}`, category: "agriculture_irrigation" });
+  createKnowledge(actor, {
+    title,
+    body: `Body of ${title}`,
+    category: "agriculture_irrigation",
+    topics: ["efficient_irrigation"],
+    region: "Bihar",
+  });
 
 async function pendingOf(actor, title) {
   const k = await draftOf(actor, title);
