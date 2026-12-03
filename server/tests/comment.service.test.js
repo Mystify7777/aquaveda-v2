@@ -28,7 +28,9 @@ async function makeIssue() {
 }
 
 async function makeKnowledge() {
-  return createKnowledge(fakeActor("USER"), { title: "t", body: "b", category: "other" });
+  return createKnowledge(fakeActor("USER"), {
+    title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar",
+  });
 }
 
 describe("comment.service — createComment", () => {
@@ -330,7 +332,9 @@ describe("getCommentThread (Issue #48 — public read)", () => {
 
   it("REGRESSION (Issue #48 review): a WIKI thread on a pending_review Knowledge article is not publicly readable", async () => {
     const author = fakeActor("USER");
-    const pending = await createKnowledge(author, { title: "t", body: "b", category: "other" });
+    const pending = await createKnowledge(author, {
+      title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar",
+    });
     await submitForReview(author, pending._id);
     await createComment(author, {
       refType: "WIKI",
