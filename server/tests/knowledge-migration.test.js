@@ -7,7 +7,6 @@ import {
   buildIncompleteApprovedKnowledgeDemotionOperation,
   classifyKnowledgeDocument,
   getIncompletePublicKnowledgeMetadataFields,
-  getIncompletePublicKnowledgeMetadataFields,
   hasCompletePublicKnowledgeMetadata,
   MIGRATION_CATEGORY_RULES,
   MIGRATION_TOPIC_RULES,
