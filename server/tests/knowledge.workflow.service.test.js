@@ -238,7 +238,7 @@ describe("getKnowledgeForWorkflow", () => {
     ]);
     assert.deepEqual(dto.author, { _id: author.id, name: "Asha", role: "USER" });
     assert.deepEqual(dto.category, { slug: "agriculture_irrigation", displayName: "Agriculture and irrigation", status: "ACTIVE" });
-    assert.deepEqual(dto.topics, []);
+    assert.deepEqual(dto.topics, [{ slug: "efficient_irrigation", displayName: "Efficient irrigation", status: "ACTIVE" }]);
     assert.equal(dto.reviewHistory.length, 2);
     const [first, second] = dto.reviewHistory;
     assert.equal(first.decision, "rejected");
