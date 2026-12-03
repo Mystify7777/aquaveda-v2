@@ -192,6 +192,7 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
         category: "water conservation",
         topics: ["rainwater_harvesting"],
         region: "Bihar",
+        region: "Bihar",
       }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
     );
@@ -202,6 +203,7 @@ describe("knowledge.service — taxonomy authoring (Issue #231)", () => {
         body: "b",
         category: "not-a-category",
         topics: ["rainwater_harvesting"],
+        region: "Bihar",
         region: "Bihar",
       }),
       (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
