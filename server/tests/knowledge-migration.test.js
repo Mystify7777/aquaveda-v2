@@ -3,7 +3,10 @@ import test from "node:test";
 
 import {
   buildKnowledgeMigrationPatch,
+  buildIncompleteApprovedKnowledgeAuditRecord,
+  buildIncompleteApprovedKnowledgeDemotionOperation,
   classifyKnowledgeDocument,
+  getIncompletePublicKnowledgeMetadataFields,
   hasCompletePublicKnowledgeMetadata,
   MIGRATION_CATEGORY_RULES,
   MIGRATION_TOPIC_RULES,
@@ -62,6 +65,97 @@ test("Issue #282 public metadata invariant accepts only complete active metadata
     }),
     false,
   );
+});
+
+test("Issue #282 audit records preserve review history and expose previous approval evidence", () => {
+  const migratedAt = new Date("2026-12-03T08:00:00.000Z");
+  const document = {
+    _id: "legacy-1",
+    title: "Legacy water article",
+    status: "approved",
+    category: "other",
+    topics: [],
+    region: "   ",
+    regionKey: "",
+    updatedAt: new Date("2026-11-20T08:00:00.000Z"),
+    reviewHistory: [
+      {
+        decision: "rejected",
+        reviewer: "reviewer-1",
+        timestamp: new Date("2026-11-10T08:00:00.000Z"),
+      },
+      {
+        decision: "approved",
+        reviewer: "reviewer-2",
+        timestamp: new Date("2026-11-20T08:00:00.000Z"),
+      },
+    ],
+  };
+
+  const audit = buildIncompleteApprovedKnowledgeAuditRecord(document, migratedAt);
+  assert.deepEqual(audit.missing, ["topics", "region"]);
+  assert.equal(audit.statusBefore, "approved");
+  assert.equal(audit.statusAfter, "draft");
+  assert.equal(audit.lastApprovalTimestamp, document.reviewHistory[1].timestamp);
+  assert.equal(audit.previousUpdatedAt, document.updatedAt);
+  assert.equal(audit.reviewHistoryLength, 2);
+  assert.equal(audit.reviewHistoryPreserved, true);
+  assert.equal(audit.migratedAt, migratedAt);
+  assert.deepEqual(document.reviewHistory, [
+    {
+      decision: "rejected",
+      reviewer: "reviewer-1",
+      timestamp: new Date("2026-11-10T08:00:00.000Z"),
+    },
+    {
+      decision: "approved",
+      reviewer: "reviewer-2",
+      timestamp: new Date("2026-11-20T08:00:00.000Z"),
+    },
+  ]);
+});
+
+test("Issue #282 demotion is compare-and-set and updates updatedAt without fabricating review history", () => {
+  const migratedAt = new Date("2026-12-03T08:00:00.000Z");
+  const previousUpdatedAt = new Date("2026-11-20T08:00:00.000Z");
+  const document = {
+    _id: "legacy-2",
+    status: "approved",
+    updatedAt: previousUpdatedAt,
+  };
+
+  const operation = buildIncompleteApprovedKnowledgeDemotionOperation(document, migratedAt);
+  assert.deepEqual(operation.updateOne.filter, {
+    _id: "legacy-2",
+    status: "approved",
+    updatedAt: previousUpdatedAt,
+  });
+  assert.deepEqual(operation.updateOne.update, {
+    $set: {
+      status: "draft",
+      updatedAt: migratedAt,
+    },
+  });
+
+  const withoutUpdatedAt = buildIncompleteApprovedKnowledgeDemotionOperation(
+    { _id: "legacy-3", status: "approved" },
+    migratedAt,
+  );
+  assert.deepEqual(withoutUpdatedAt.updateOne.filter, {
+    _id: "legacy-3",
+    status: "approved",
+    updatedAt: { $exists: false },
+  });
+});
+
+test("Issue #282 completeness report and boolean predicate use the same missing-field definition", () => {
+  const document = {
+    category: "other",
+    topics: ["water_reuse", "retired_topic"],
+    region: "Bihar",
+  };
+  assert.deepEqual(getIncompletePublicKnowledgeMetadataFields(document), ["topics"]);
+  assert.equal(hasCompletePublicKnowledgeMetadata(document), false);
 });
 
 test("classification covers every active Category with representative vectors", () => {
