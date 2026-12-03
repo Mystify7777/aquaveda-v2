@@ -295,7 +295,18 @@ describe("invalid transitions and races", () => {
     const expert = await makeExpertViaHttp(admin);
     const author = await makeUser();
 
-    const draft = (await request("POST", KN, { token: author.token, body: { title: "T", body: "B", category: "other" } })).json.data;
+    const draftResponse = await request("POST", KN, {
+      token: author.token,
+      body: {
+        title: "T",
+        body: "B",
+        category: "other",
+        topics: ["water_reuse"],
+        region: "Bihar",
+      },
+    });
+    assert.equal(draftResponse.status, 201);
+    const draft = draftResponse.json.data;
     for (const [action, body] of [["approve"], ["reject", { feedback: "x" }]].map((a) => [a[0], a[1]])) {
       const res = await request("POST", `${KN}/${draft._id}/${action}`, { token: expert.token, body });
       assert.equal(res.status, 409, `draft ${action}`);
