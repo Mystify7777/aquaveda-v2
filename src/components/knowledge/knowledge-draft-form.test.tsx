@@ -57,6 +57,7 @@ describe("KnowledgeDraftForm", () => {
     expect(mockCreateKnowledge).not.toHaveBeenCalled();
     expect(await screen.findByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
+    expect(screen.getByRole("alert", { name: "" })).toBeInTheDocument();
     expect(screen.getByText("At least one topic is required.")).toBeInTheDocument();
     expect(screen.getByText("Region is required.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^title/i)).toHaveFocus();
