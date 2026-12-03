@@ -144,15 +144,15 @@ export async function createKnowledge(actorContext, payload) {
     );
   }
 
-  if (payload?.topics !== undefined && !Array.isArray(payload.topics)) {
+  if (!Array.isArray(payload?.topics)) {
     throw new DomainError(
       DomainErrorCode.VALIDATION_FAILED,
-      "topics must be an array of canonical taxonomy slugs",
+      "topics must be a required array of canonical taxonomy slugs",
       { field: "topics" },
     );
   }
 
-  const rawTopics = payload?.topics ?? [];
+  const rawTopics = payload.topics;
   const topics = [];
   const seenTopics = new Set();
   for (const rawTopic of rawTopics) {
