@@ -188,4 +188,4 @@ This ADR changes the Knowledge discovery invariant for public approval: an appro
 
 ## Implementation boundaries
 
-Work is split across issues #228–#240. Backend and frontend work may proceed in parallel only after the canonical vocabulary and the API contracts they consume are locked. Final integration/regression verification is tracked by #239.
+Work is split across issues #228–#240, with the public-approval metadata invariant and legacy remediation defined by Issue #282. The remediation command is `server/scripts/migrate-knowledge-public-metadata.js`; it is dry-run by default and requires `--apply` for mutation. Backend and frontend work may proceed in parallel only after the canonical vocabulary and the API contracts they consume are locked. Final integration/regression verification is tracked by #239.
