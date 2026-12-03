@@ -59,7 +59,7 @@ async function makeIssue(reporterId, title) {
 async function makeApprovedKnowledge(authorId, title) {
   const knowledge = await createKnowledge(
     { id: String(authorId), role: "USER" },
-    { title, body: "body", category: "other" },
+    { title, body: "body", category: "other", topics: ["water_reuse"], region: "Bihar" },
   );
   await submitForReview(
     { id: String(authorId), role: "USER" },
@@ -132,7 +132,7 @@ describe("listCommunityActivity", () => {
 
     const draft = await createKnowledge(
       { id: String(author._id), role: "USER" },
-      { title: "Draft", body: "body", category: "other" },
+      { title: "Draft", body: "body", category: "other", topics: ["water_reuse"], region: "Bihar" },
     );
     await addComment("WIKI", draft._id, author._id);
 
