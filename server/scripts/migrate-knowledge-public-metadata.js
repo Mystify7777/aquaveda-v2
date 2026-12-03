@@ -159,7 +159,7 @@ export async function remediateIncompleteApprovedKnowledge({
     // The normal report path remains untouched; failure output is published
     // beside it so a retry cannot overwrite or obscure the earlier run.
     if (temporaryReportFile && temporaryReportCreated) {
-      const failedReport = `${destinationReportFile}.failed`;
+      const failedReport = `${destinationReportFile}.failed-${summary.migrationTimestamp.getTime()}`;
       try {
         await appendFile(
           temporaryReportFile,
@@ -173,7 +173,6 @@ export async function remediateIncompleteApprovedKnowledge({
             migrationTimestamp: summary.migrationTimestamp,
           }) + "\n",
         );
-        await assertReportDestinationIsUnused(failedReport);
         await rename(temporaryReportFile, failedReport);
         temporaryReportCreated = false;
       } catch {
