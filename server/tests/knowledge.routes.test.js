@@ -170,9 +170,9 @@ describe("POST /api/v1/knowledge", () => {
     assert.equal(res.json.code, "VALIDATION_FAILED");
   });
 
-  it("401s for an anonymous request", async () => {
+  it("401s for an anonymous request even when its payload is incomplete", async () => {
     const res = await request("POST", "/api/v1/knowledge", {
-      body: { title: "x", body: "y", category: "other" },
+      body: { title: "x", body: "y" },
     });
     assert.equal(res.status, 401);
     assert.equal(res.json.code, "UNAUTHORIZED");
