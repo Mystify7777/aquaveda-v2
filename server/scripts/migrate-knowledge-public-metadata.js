@@ -3,33 +3,13 @@ import { pathToFileURL } from "node:url";
 
 import { connectDB, disconnectDB } from "../src/config/db.js";
 import { Knowledge } from "../src/models/Knowledge.js";
-import { hasCompletePublicKnowledgeMetadata } from "../src/domain/knowledge-migration.js";
-import { getActiveCategories, getActiveTopics } from "../src/domain/knowledge-taxonomy.js";
+import {
+  getIncompletePublicKnowledgeMetadataFields,
+  hasCompletePublicKnowledgeMetadata,
+} from "../src/domain/knowledge-migration.js";
 
 const BATCH_SIZE = 500;
 const DEFAULT_REPORT_FILE = "knowledge-public-metadata-migration-report.jsonl";
-
-const ACTIVE_CATEGORIES = new Set(getActiveCategories().map(({ slug }) => slug));
-const ACTIVE_TOPICS = new Set(getActiveTopics().map(({ slug }) => slug));
-
-function missingMetadata(document) {
-  const missing = [];
-  if (typeof document.category !== "string" || !ACTIVE_CATEGORIES.has(document.category)) {
-    missing.push("category");
-  }
-  if (
-    !Array.isArray(document.topics) ||
-    document.topics.length === 0 ||
-    document.topics.some((topic) => typeof topic !== "string" || !ACTIVE_TOPICS.has(topic))
-  ) {
-    missing.push("topics");
-  }
-  if (typeof document.region !== "string" || document.region.trim().length === 0) {
-    missing.push("region");
-  }
-
-  return missing;
-}
 
 export async function remediateIncompleteApprovedKnowledge({
   apply = false,
@@ -75,7 +55,7 @@ export async function remediateIncompleteApprovedKnowledge({
       id: String(document._id),
       title: document.title,
       status: "approved",
-      missing: missingMetadata(document),
+      missing: getIncompletePublicKnowledgeMetadataFields(document),
       existing: {
         category: document.category ?? null,
         topics: document.topics ?? null,
