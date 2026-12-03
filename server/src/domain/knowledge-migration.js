@@ -78,6 +78,63 @@ export function hasCompletePublicKnowledgeMetadata(document = {}) {
   return getIncompletePublicKnowledgeMetadataFields(document).length === 0;
 }
 
+/**
+ * Build the immutable audit row for the one-time administrative cleanup
+ * of legacy approved Knowledge. This is deliberately not a review decision:
+ * reviewHistory is preserved byte-for-byte and never receives a synthetic
+ * reviewer entry. updatedAt is the administrative-remediation timestamp.
+ */
+export function buildIncompleteApprovedKnowledgeAuditRecord(document, migratedAt) {
+  const history = Array.isArray(document.reviewHistory) ? document.reviewHistory : [];
+  const approvals = history.filter((entry) => entry?.decision === "approved");
+  const lastApproval = approvals.at(-1) ?? null;
+
+  return {
+    id: String(document._id),
+    title: document.title ?? "",
+    statusBefore: document.status,
+    statusAfter: "draft",
+    missing: getIncompletePublicKnowledgeMetadataFields(document),
+    existing: {
+      category: document.category ?? null,
+      topics: document.topics ?? null,
+      region: document.region ?? null,
+      regionKey: document.regionKey ?? null,
+    },
+    previousUpdatedAt: document.updatedAt ?? null,
+    lastApprovalTimestamp: lastApproval?.timestamp ?? null,
+    reviewHistoryLength: history.length,
+    reviewHistoryPreserved: true,
+    migratedAt,
+    reason: "administrative-remediation-incomplete-public-discovery-metadata",
+  };
+}
+
+/**
+ * A compare-and-set update. updatedAt is included in the filter so a
+ * concurrent edit/review after the scan wins instead of being overwritten.
+ */
+export function buildIncompleteApprovedKnowledgeDemotionOperation(document, migratedAt) {
+  const observedUpdatedAt = document.updatedAt;
+  return {
+    updateOne: {
+      filter: {
+        _id: document._id,
+        status: "approved",
+        ...(observedUpdatedAt === undefined
+          ? { updatedAt: { $exists: false } }
+          : { updatedAt: observedUpdatedAt }),
+      },
+      update: {
+        $set: {
+          status: "draft",
+          updatedAt: migratedAt,
+        },
+      },
+    },
+  };
+}
+
 export function validatePersistedRewriteMap(rewrites, activeSlugs, kind) {
   for (const [source, target] of Object.entries(rewrites)) {
     if (!source || !target || source === target) {
