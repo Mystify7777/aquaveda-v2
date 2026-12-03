@@ -50,6 +50,7 @@ export async function remediateIncompleteApprovedKnowledge({
     ? `${destinationReportFile}.tmp-${process.pid}`
     : null;
   const operations = [];
+  const auditRecords = [];
   let temporaryReportCreated = false;
   let reportPublished = false;
 
@@ -101,6 +102,7 @@ export async function remediateIncompleteApprovedKnowledge({
         summary.migrationTimestamp,
       );
       auditRecord.action = apply ? "demote" : "would-demote";
+      auditRecords.push(auditRecord);
       batchRecords.push(auditRecord);
 
       if (apply) {
@@ -164,18 +166,21 @@ export async function remediateIncompleteApprovedKnowledge({
     if (temporaryReportFile && temporaryReportCreated) {
       const failedReport = `${destinationReportFile}.failed-${summary.migrationTimestamp.getTime()}`;
       try {
-        await io.appendFile(
-          temporaryReportFile,
+        const failedContents = [
+          ...auditRecords.map((record) => JSON.stringify(record)),
           JSON.stringify({
             type: "migration-failure",
             error: error?.name ?? "Error",
             matchedForDemotion: summary.matchedForDemotion,
             demoted: summary.demoted,
             conflicted: summary.conflicted,
+            attemptedCandidates: auditRecords.length,
             applied: apply,
             migrationTimestamp: summary.migrationTimestamp,
-          }) + "\n",
-        );
+          }),
+        ].join("\n") + "\n";
+        await io.rm(temporaryReportFile, { force: true });
+        await io.appendFile(temporaryReportFile, failedContents);
         await io.rename(temporaryReportFile, failedReport);
         temporaryReportCreated = false;
       } catch {
