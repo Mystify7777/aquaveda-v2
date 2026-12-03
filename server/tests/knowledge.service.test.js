@@ -90,7 +90,7 @@ describe("knowledge.service — createKnowledge", () => {
     const other = fakeObjectId();
     const knowledge = await createKnowledge(actor, {
       title: "t",
-      body: "b", category: "other",
+      body: "b", category: "other", topics: ["water_reuse"], region: "Bihar",
       status: "approved",
       author: other,
       reviewHistory: [{ decision: "approved", reviewer: other }],
