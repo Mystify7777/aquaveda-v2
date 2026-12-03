@@ -1075,7 +1075,7 @@ describe("getApprovedKnowledgeById (Issue #48 — public read)", () => {
     });
     const expert = fakeActor("EXPERT");
     const actor = { id: String(user._id), role: "USER" };
-    const k = await createKnowledge(actor, { title: "t", body: "b", category: "other" });
+    const k = await createKnowledge(actor, { title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
     await submitForReview(actor, k._id);
     await approve(expert, k._id);
 
