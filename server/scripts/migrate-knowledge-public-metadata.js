@@ -15,7 +15,7 @@ const DEFAULT_REPORT_FILE = "knowledge-public-metadata-migration-report.jsonl";
 
 async function assertReportDestinationIsUnused(destination) {
   try {
-    await stat(destination);
+    await io.stat(destination);
     throw new Error(
       `Refusing to overwrite existing migration report: ${destination}. Choose a new --report path.`,
     );
@@ -27,6 +27,9 @@ async function assertReportDestinationIsUnused(destination) {
 export async function remediateIncompleteApprovedKnowledge({
   apply = false,
   reportFile = null,
+  io = { appendFile, mkdir, rename, rm, stat },
+  collection = Knowledge.collection,
+  clock = () => new Date(),
 } = {}) {
   if (apply && !reportFile) {
     throw new Error("Applying metadata remediation requires an explicit audit report path.");
@@ -40,7 +43,7 @@ export async function remediateIncompleteApprovedKnowledge({
     demoted: 0,
     conflicted: 0,
     applied: apply,
-    migrationTimestamp: new Date(),
+    migrationTimestamp: clock(),
   };
   const destinationReportFile = reportFile ? resolve(reportFile) : null;
   const temporaryReportFile = destinationReportFile
@@ -51,23 +54,23 @@ export async function remediateIncompleteApprovedKnowledge({
   let reportPublished = false;
 
   if (destinationReportFile) {
-    await mkdir(dirname(destinationReportFile), { recursive: true });
+    await io.mkdir(dirname(destinationReportFile), { recursive: true });
     await assertReportDestinationIsUnused(destinationReportFile);
-    await rm(temporaryReportFile, { force: true });
+    await io.rm(temporaryReportFile, { force: true });
     temporaryReportCreated = true;
-    await appendFile(temporaryReportFile, "");
+    await io.appendFile(temporaryReportFile, "");
   }
 
   const appendAuditBatch = async (records) => {
     if (!temporaryReportFile || records.length === 0) return;
-    await appendFile(
+    await io.appendFile(
       temporaryReportFile,
       records.map((record) => JSON.stringify(record)).join("\n") + "\n",
     );
   };
 
   try {
-    const cursor = Knowledge.collection.find(
+    const cursor = collection.find(
       { status: "approved" },
       {
         projection: {
@@ -115,7 +118,7 @@ export async function remediateIncompleteApprovedKnowledge({
       }
 
       if (apply && operations.length >= BATCH_SIZE) {
-        const result = await Knowledge.collection.bulkWrite(operations, {
+        const result = await collection.bulkWrite(operations, {
           ordered: true,
         });
         summary.matchedForDemotion += result.matchedCount;
@@ -138,14 +141,14 @@ export async function remediateIncompleteApprovedKnowledge({
     }
 
     if (temporaryReportFile) {
-      await appendFile(
+      await io.appendFile(
         temporaryReportFile,
         JSON.stringify({
           type: "migration-summary",
           ...summary,
         }) + "\n",
       );
-      await rename(temporaryReportFile, destinationReportFile);
+      await io.rename(temporaryReportFile, destinationReportFile);
       reportPublished = true;
       temporaryReportCreated = false;
     }
@@ -173,7 +176,7 @@ export async function remediateIncompleteApprovedKnowledge({
             migrationTimestamp: summary.migrationTimestamp,
           }) + "\n",
         );
-        await rename(temporaryReportFile, failedReport);
+        await io.rename(temporaryReportFile, failedReport);
         temporaryReportCreated = false;
       } catch {
         // Do not mask the migration error. The finally block removes only
@@ -183,7 +186,7 @@ export async function remediateIncompleteApprovedKnowledge({
     throw error;
   } finally {
     if (temporaryReportFile && temporaryReportCreated) {
-      await rm(temporaryReportFile, { force: true });
+      await io.rm(temporaryReportFile, { force: true });
     }
   }
 }
