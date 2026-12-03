@@ -56,17 +56,26 @@ const activeTopicSlugs = new Set(
  * Issue #282 public-approval invariant, kept pure so migration and tests can
  * audit persisted records without importing the service layer.
  */
-export function hasCompletePublicKnowledgeMetadata(document = {}) {
-  const categoryComplete =
-    typeof document.category === "string" && activeCategorySlugs.has(document.category);
-  const topicsComplete =
-    Array.isArray(document.topics) &&
-    document.topics.length > 0 &&
-    document.topics.every((topic) => typeof topic === "string" && activeTopicSlugs.has(topic));
-  const regionComplete =
-    typeof document.region === "string" && document.region.trim().length > 0;
+export function getIncompletePublicKnowledgeMetadataFields(document = {}) {
+  const missing = [];
+  if (typeof document.category !== "string" || !activeCategorySlugs.has(document.category)) {
+    missing.push("category");
+  }
+  if (
+    !Array.isArray(document.topics) ||
+    document.topics.length === 0 ||
+    document.topics.some((topic) => typeof topic !== "string" || !activeTopicSlugs.has(topic))
+  ) {
+    missing.push("topics");
+  }
+  if (typeof document.region !== "string" || document.region.trim().length === 0) {
+    missing.push("region");
+  }
+  return missing;
+}
 
-  return categoryComplete && topicsComplete && regionComplete;
+export function hasCompletePublicKnowledgeMetadata(document = {}) {
+  return getIncompletePublicKnowledgeMetadataFields(document).length === 0;
 }
 
 export function validatePersistedRewriteMap(rewrites, activeSlugs, kind) {
