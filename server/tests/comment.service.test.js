@@ -371,7 +371,9 @@ describe("getCommentThread (Issue #48 — public read)", () => {
   it("REGRESSION (Issue #48 review): a WIKI thread on an approved Knowledge article IS publicly readable", async () => {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
-    const approved = await createKnowledge(author, { title: "t", body: "b", category: "other" });
+    const approved = await createKnowledge(author, {
+      title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar",
+    });
     await submitForReview(author, approved._id);
     await approve(expert, approved._id);
     await createComment(author, {
