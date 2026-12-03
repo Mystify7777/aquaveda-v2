@@ -258,6 +258,37 @@ test("Issue #282 refuses an existing report and keeps its contents intact", asyn
   assert.equal([...files.keys()].some((path) => path.includes(".tmp-")), false);
 });
 
+test("Issue #282 handles a report initialization failure without leaving a temp file", async () => {
+  const reportFile = join(tmpdir(), "aquaveda-knowledge-metadata-init-failure.jsonl");
+  const temporaryFile = `${reportFile}.tmp-${process.pid}`;
+  const files = new Map();
+  const io = {
+    mkdir: async () => {},
+    stat: async (path) => {
+      if (files.has(path)) return {};
+      const error = new Error("missing");
+      error.code = "ENOENT";
+      throw error;
+    },
+    rm: async (path) => files.delete(path),
+    appendFile: async (path) => {
+      if (path === temporaryFile) throw new Error("simulated report initialization failure");
+    },
+    rename: async () => { throw new Error("must not publish"); },
+  };
+  const collection = {
+    find: () => { throw new Error("must not query after report initialization failure"); },
+    bulkWrite: async () => { throw new Error("must not write"); },
+  };
+
+  await assert.rejects(
+    () => remediateIncompleteApprovedKnowledge({ reportFile, collection, io }),
+    /simulated report initialization failure/,
+  );
+  assert.equal(files.has(reportFile), false);
+  assert.equal(files.has(temporaryFile), false);
+});
+
 test("Issue #282 partial migration publishes a failure audit and removes its temp file", async () => {
   const reportFile = join(tmpdir(), "aquaveda-knowledge-metadata-failing-report.jsonl");
   const files = new Map();
