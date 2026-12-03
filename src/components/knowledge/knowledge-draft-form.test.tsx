@@ -57,9 +57,18 @@ describe("KnowledgeDraftForm", () => {
     expect(mockCreateKnowledge).not.toHaveBeenCalled();
     expect(await screen.findByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
-    expect(screen.getByRole("alert", { name: "" })).toBeInTheDocument();
-    expect(screen.getByText("At least one topic is required.")).toBeInTheDocument();
-    expect(screen.getByText("Region is required.")).toBeInTheDocument();
+    const topicError = screen.getByText("At least one topic is required.");
+    const regionError = screen.getByText("Region is required.");
+    expect(topicError).toHaveAttribute("id", "knowledge-topics-error");
+    expect(regionError).toHaveAttribute("id", "knowledge-region-error");
+    expect(screen.getByRole("group", { name: /Topics \/ Tags/ })).toHaveAttribute(
+      "aria-describedby",
+      "knowledge-topics-error",
+    );
+    expect(screen.getByLabelText(/region/i)).toHaveAttribute(
+      "aria-describedby",
+      "knowledge-region-error",
+    );
     expect(screen.getByLabelText(/^title/i)).toHaveFocus();
     expect(screen.getByLabelText(/^title/i)).toHaveAttribute("aria-invalid", "true");
   });
