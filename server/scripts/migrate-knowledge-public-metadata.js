@@ -1,4 +1,5 @@
-import { appendFile, rename, rm } from "node:fs/promises";
+import { appendFile, mkdir, rename, rm, stat } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { connectDB, disconnectDB } from "../src/config/db.js";
@@ -24,83 +25,93 @@ export async function remediateIncompleteApprovedKnowledge({
   };
   const reportLines = [];
   const operations = [];
-  const temporaryReportFile = reportFile ? `${reportFile}.tmp-${process.pid}` : null;
+  const destinationReportFile = reportFile ? resolve(reportFile) : null;
+  const temporaryReportFile = destinationReportFile ? `${destinationReportFile}.tmp-${process.pid}` : null;
+  let reportPublished = false;
 
-  if (temporaryReportFile) await rm(temporaryReportFile, { force: true });
+  if (temporaryReportFile) {
+    await mkdir(dirname(destinationReportFile), { recursive: true });
+    await rm(temporaryReportFile, { force: true });
+  }
 
-  const cursor = Knowledge.collection.find(
-    { status: "approved" },
-    {
-      projection: {
-        _id: 1,
-        title: 1,
-        category: 1,
-        topics: 1,
-        region: 1,
-        regionKey: 1,
-      },
-    },
-  ).sort({ _id: 1 });
-
-  for await (const document of cursor) {
-    summary.candidates += 1;
-
-    if (hasCompletePublicKnowledgeMetadata(document)) {
-      summary.complete += 1;
-      continue;
-    }
-
-    summary.incomplete += 1;
-    const record = {
-      id: String(document._id),
-      title: document.title,
-      status: "approved",
-      missing: getIncompletePublicKnowledgeMetadataFields(document),
-      existing: {
-        category: document.category ?? null,
-        topics: document.topics ?? null,
-        region: document.region ?? null,
-        regionKey: document.regionKey ?? null,
-      },
-      remediation: "approved -> draft; author must complete discovery metadata and resubmit",
-    };
-
-    if (reportFile) {
-      reportLines.push(JSON.stringify(record));
-      if (reportLines.length >= BATCH_SIZE) {
-        await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
-        reportLines.length = 0;
-      }
-    }
-
-    if (apply) {
-      operations.push({
-        updateOne: {
-          filter: { _id: document._id, status: "approved" },
-          update: { $set: { status: "draft" } },
+  try {
+    const cursor = Knowledge.collection.find(
+      { status: "approved" },
+      {
+        projection: {
+          _id: 1,
+          title: 1,
+          category: 1,
+          topics: 1,
+          region: 1,
+          regionKey: 1,
         },
-      });
-
-      if (operations.length >= BATCH_SIZE) {
-        const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
-        summary.demoted += result.modifiedCount;
-        operations.length = 0;
+      },
+    ).sort({ _id: 1 });
+  
+    for await (const document of cursor) {
+      summary.candidates += 1;
+  
+      if (hasCompletePublicKnowledgeMetadata(document)) {
+        summary.complete += 1;
+        continue;
+      }
+  
+      summary.incomplete += 1;
+      const record = {
+        id: String(document._id),
+        title: document.title,
+        status: "approved",
+        missing: getIncompletePublicKnowledgeMetadataFields(document),
+        existing: {
+          category: document.category ?? null,
+          topics: document.topics ?? null,
+          region: document.region ?? null,
+          regionKey: document.regionKey ?? null,
+        },
+        remediation: "approved -> draft; author must complete discovery metadata and resubmit",
+      };
+  
+      if (reportFile) {
+        reportLines.push(JSON.stringify(record));
+        if (reportLines.length >= BATCH_SIZE) {
+          await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
+          reportLines.length = 0;
+        }
+      }
+  
+      if (apply) {
+        operations.push({
+          updateOne: {
+            filter: { _id: document._id, status: "approved" },
+            update: { $set: { status: "draft" } },
+          },
+        });
+  
+        if (operations.length >= BATCH_SIZE) {
+          const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
+          summary.demoted += result.modifiedCount;
+          operations.length = 0;
+        }
       }
     }
+  
+    if (reportFile && reportLines.length > 0) {
+      await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
+    }
+  
+    if (temporaryReportFile) await rename(temporaryReportFile, reportFile);
+  
+    if (apply && operations.length > 0) {
+      const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
+      summary.demoted += result.modifiedCount;
+    }
+  
+  } finally {
+    if (temporaryReportFile) await rm(temporaryReportFile, { force: true });
   }
 
-  if (reportFile && reportLines.length > 0) {
-    await appendFile(temporaryReportFile, reportLines.join("\n") + "\n");
-  }
-
-  if (temporaryReportFile) await rename(temporaryReportFile, reportFile);
-
-  if (apply && operations.length > 0) {
-    const result = await Knowledge.collection.bulkWrite(operations, { ordered: true });
-    summary.demoted += result.modifiedCount;
-  }
-
-  return { ...summary, reportFile };
+  return { ...summary, reportFile: reportPublished ? destinationReportFile : null };
 }
 
 function printReport(report) {
