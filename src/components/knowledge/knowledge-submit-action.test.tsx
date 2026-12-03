@@ -18,7 +18,7 @@ vi.mock("@/lib/api/knowledge", () => ({
 const SUBMITTED = { _id: "k1", title: "Drip irrigation", status: "pending_review" };
 const TAXONOMY = {
   categories: [{ slug: "water_conservation", displayName: "Water conservation" }],
-  topics: [],
+  topics: [{ slug: "water_reuse", displayName: "Water reuse" }],
   regions: [],
   query: { search: "q", category: "category", topic: "topic", region: "region", pagination: { page: "page", limit: "limit" }, repeatedValues: "topic=slug&topic=slug&region=key&region=key" },
 };
