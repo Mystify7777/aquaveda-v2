@@ -18,7 +18,7 @@ import {
   type KnowledgeDraftValues,
 } from "@/lib/knowledge/draft-validation";
 
-const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category"];
+const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category", "topics", "region"];
 
 /**
  * rejected -> draft (POST /knowledge/:id/revise), prefilled with the
@@ -138,6 +138,8 @@ export function KnowledgeReviseForm({
               category={values.category}
               topics={values.topics}
               region={values.region}
+              topicError={fieldErrors.topics}
+              regionError={fieldErrors.region}
               onCategoryChange={(value) => setValues((current) => ({ ...current, category: value }))}
               onTopicsChange={(values) => setValues((current) => ({ ...current, topics: values }))}
               onRegionChange={(value) => setValues((current) => ({ ...current, region: value }))}
