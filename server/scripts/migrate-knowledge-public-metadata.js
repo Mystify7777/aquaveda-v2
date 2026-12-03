@@ -57,8 +57,8 @@ export async function remediateIncompleteApprovedKnowledge({
     await io.mkdir(dirname(destinationReportFile), { recursive: true });
     await assertReportDestinationIsUnused(destinationReportFile, io);
     await io.rm(temporaryReportFile, { force: true });
-    temporaryReportCreated = true;
     await io.appendFile(temporaryReportFile, "");
+    temporaryReportCreated = true;
   }
 
   const appendAuditBatch = async (records) => {
