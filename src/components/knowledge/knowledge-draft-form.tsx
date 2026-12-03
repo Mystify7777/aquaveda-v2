@@ -56,7 +56,7 @@ function toFailure(error: unknown): SubmitFailure {
   return { kind: "failure", message: "We could not save your draft. Try again." };
 }
 
-const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category"];
+const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category", "topics", "region"];
 
 /**
  * Draft creation only. Auth gating is the route's job ((protected) layout →
@@ -215,6 +215,8 @@ export function KnowledgeDraftForm() {
             category={values.category}
             topics={values.topics}
             region={values.region}
+            topicError={fieldErrors.topics}
+            regionError={fieldErrors.region}
             onCategoryChange={(value) => setField("category", value)}
             onTopicsChange={(values) => setValues((current) => ({ ...current, topics: values }))}
             onRegionChange={(value) => setField("region", value)}
