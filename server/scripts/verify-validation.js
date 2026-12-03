@@ -272,12 +272,13 @@ check("4g. Knowledge creation rejects empty or malformed Topic entries", () => {
       body: "How to set up a low-cost drip irrigation system.",
       category: "agriculture_irrigation",
       topics,
+      region: "Bihar",
     });
     assert.equal(result.success, false);
   }
 });
 
-check("4g. Review decision 'approved' without feedback passes", () => {
+check("4h. Review decision 'approved' without feedback passes", () => {
   const result = reviewKnowledgeSchema.safeParse({ decision: "approved" });
   assert.equal(result.success, true);
 });
