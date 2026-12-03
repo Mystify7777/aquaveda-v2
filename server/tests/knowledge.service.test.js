@@ -129,6 +129,28 @@ describe("knowledge.service — complete discovery metadata (Issue #282)", () =>
     );
   });
 
+  it("rejects missing Topics and Region independently", async () => {
+    const actor = fakeActor("USER");
+    await assert.rejects(
+      () => createKnowledge(actor, {
+        title: "Missing topics",
+        body: "Body",
+        category: "other",
+        region: "Bihar",
+      }),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+    await assert.rejects(
+      () => createKnowledge(actor, {
+        title: "Missing region",
+        body: "Body",
+        category: "other",
+        topics: ["water_reuse"],
+      }),
+      (err) => err.code === DomainErrorCode.VALIDATION_FAILED,
+    );
+  });
+
   it("rejects unknown or retired Topic values as incomplete metadata", async () => {
     const actor = fakeActor("USER");
     await assert.rejects(
