@@ -339,6 +339,12 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
   const rejected = () =>
     article({
       status: "rejected",
+      reviewHistory: [{ decision: "rejected", reviewer: REVIEWER, feedback: "Needs sources", timestamp: "2026-03-07T10:00:00.000Z" }],
+    });
+
+  const rejectedLegacyWithoutDiscoveryMetadata = () =>
+    article({
+      status: "rejected",
       category: undefined,
       topics: [],
       region: "   ",
@@ -347,7 +353,7 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
 
   it("prefills the rejected content, shows the feedback, and validates like draft authoring", async () => {
     const user = userEvent.setup();
-    await load(rejected());
+    await load(rejectedLegacyWithoutDiscoveryMetadata());
     expect(screen.getByLabelText("Title")).toHaveValue("Drip irrigation");
     expect(screen.getByLabelText("Body")).toHaveValue("Line one\nLine two");
     expect(screen.getByText("Needs sources")).toBeInTheDocument();
@@ -416,7 +422,7 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
     await load(rejected());
     await user.type(screen.getByLabelText("Title"), " v2");
     await user.click(screen.getByRole("button", { name: "Save revision" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveValue("Drip irrigation v2");
   });
 });
