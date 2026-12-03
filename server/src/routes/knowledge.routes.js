@@ -16,6 +16,7 @@ import {
 } from "../services/knowledge.service.js";
 import { toPublicKnowledgeDTO } from "../services/knowledge.dto.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
+import { DomainError, DomainErrorCode } from "../services/errors.js";
 import {
   createKnowledgeSchema,
   rejectKnowledgeSchema,
@@ -179,6 +180,16 @@ knowledgeRouter.get("/:knowledgeId/workflow", async (req, res) => {
 });
 
 knowledgeRouter.post("/", async (req, res) => {
+  // Preserve the authorization boundary: anonymous callers receive 401
+  // regardless of whether their untrusted request body is also malformed.
+  if (!req.actorContext?.id) {
+    sendError(
+      res,
+      new DomainError(DomainErrorCode.UNAUTHORIZED, "Authentication required"),
+    );
+    return;
+  }
+
   const parsed = createKnowledgeSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
     sendValidationError(res, parsed.error);
