@@ -283,7 +283,7 @@ check("4h. Review decision 'approved' without feedback passes", () => {
   assert.equal(result.success, true);
 });
 
-check("4h. Review decision 'approved' WITH feedback also passes (feedback is optional, not forbidden)", () => {
+check("4i. Review decision 'approved' WITH feedback also passes (feedback is optional, not forbidden)", () => {
   const result = reviewKnowledgeSchema.safeParse({
     decision: "approved",
     feedback: "great article, minor style notes",
@@ -291,7 +291,7 @@ check("4h. Review decision 'approved' WITH feedback also passes (feedback is opt
   assert.equal(result.success, true);
 });
 
-check("4i. Review decision with invalid enum value fails", () => {
+check("4j. Review decision with invalid enum value fails", () => {
   const result = reviewKnowledgeSchema.safeParse({ decision: "maybe" });
   assert.equal(result.success, false);
 });
