@@ -364,7 +364,7 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
     expect(mockRevise).not.toHaveBeenCalled();
     expect(screen.getByText("Title is required.")).toBeInTheDocument();
     expect(screen.getByText("Body is required.")).toBeInTheDocument();
-    expect(screen.getByText("At least one topic is required.")).toBeInTheDocument();
+    expect(screen.getByText("Select at least one active topic.")).toBeInTheDocument();
     expect(screen.getByText("Region is required.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveFocus();
   });
