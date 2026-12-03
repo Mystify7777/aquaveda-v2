@@ -13,6 +13,8 @@ interface KnowledgeTaxonomyFieldsProps {
   onRegionChange: (value: string) => void;
   existingCategory?: KnowledgeTaxonomyRef;
   existingTopics?: KnowledgeTaxonomyRef[];
+  topicError?: string;
+  regionError?: string;
   disabled?: boolean;
 }
 
@@ -26,6 +28,8 @@ export function KnowledgeTaxonomyFields({
   onRegionChange,
   existingCategory,
   existingTopics = [],
+  topicError,
+  regionError,
   disabled = false,
 }: KnowledgeTaxonomyFieldsProps) {
   const activeCategorySlugs = new Set(metadata.categories.map((term) => term.slug));
@@ -76,7 +80,12 @@ export function KnowledgeTaxonomyFields({
         </select>
       </fieldset>
 
-      <fieldset disabled={disabled} className="space-y-2">
+      <fieldset
+        disabled={disabled}
+        className="space-y-2"
+        aria-invalid={Boolean(topicError)}
+        aria-describedby={topicError ? "knowledge-topics-error" : undefined}
+      >
         <legend className="text-sm font-medium">Topics / Tags <span aria-hidden="true">*</span></legend>
         <p className="text-muted-foreground text-xs">Select at least one active topic.</p>
         {retiredTopics.length > 0 && (
@@ -108,6 +117,11 @@ export function KnowledgeTaxonomyFields({
         ) : (
           <p className="text-muted-foreground text-sm">No active topics.</p>
         )}
+        {topicError && (
+          <p id="knowledge-topics-error" role="alert" className="text-destructive text-xs">
+            {topicError}
+          </p>
+        )}
       </fieldset>
 
       <div className="space-y-2">
@@ -122,7 +136,14 @@ export function KnowledgeTaxonomyFields({
           placeholder="e.g. Bihar"
           required
           aria-required="true"
+          aria-invalid={Boolean(regionError)}
+          aria-describedby={regionError ? "knowledge-region-error" : undefined}
         />
+        {regionError && (
+          <p id="knowledge-region-error" role="alert" className="text-destructive text-xs">
+            {regionError}
+          </p>
+        )}
         <p className="text-muted-foreground text-xs">
           Keep the original region display value. Matching normalization is handled by the backend.
         </p>
