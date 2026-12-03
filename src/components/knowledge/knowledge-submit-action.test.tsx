@@ -84,6 +84,8 @@ describe("KnowledgeSubmitAction", () => {
     await user.type(screen.getByLabelText(/^title/i), "Drip irrigation");
     await user.type(screen.getByLabelText(/^body/i), "Steps");
     await user.selectOptions(screen.getByLabelText("Category"), "water_conservation");
+    await user.click(screen.getByLabelText("Water reuse"));
+    await user.type(screen.getByLabelText(/^region/i), "Bihar");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByText(/has not been submitted for review/i)).toBeInTheDocument();
     await user.click(btn());
