@@ -119,7 +119,7 @@ describe("createKnowledge", () => {
     expect(String(url)).toContain("/api/v1/knowledge");
     expect(init).toMatchObject({
       method: "POST",
-      body: JSON.stringify({ title: "T", body: "B", category: "other", topics: [], region: "Bihar" }),
+      body: JSON.stringify({ title: "T", body: "B", category: "other", topics: ["water_reuse"], region: "Bihar" }),
     });
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
   });
