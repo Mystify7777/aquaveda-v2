@@ -1034,7 +1034,7 @@ describe("getApprovedKnowledgeById (Issue #48 — public read)", () => {
   it("returns an approved article", async () => {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
-    const k = await createKnowledge(author, { title: "t", body: "b", category: "other" });
+    const k = await createKnowledge(author, { title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
     await submitForReview(author, k._id);
     await approve(expert, k._id);
 
@@ -1044,7 +1044,7 @@ describe("getApprovedKnowledgeById (Issue #48 — public read)", () => {
 
   it("throws NOT_FOUND (not FORBIDDEN) for a real but non-approved article — never discloses its existence/state", async () => {
     const author = fakeActor("USER");
-    const draft = await createKnowledge(author, { title: "draft", body: "b", category: "other" });
+    const draft = await createKnowledge(author, { title: "draft", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar" });
 
     await assert.rejects(
       () => getApprovedKnowledgeById(draft._id),
