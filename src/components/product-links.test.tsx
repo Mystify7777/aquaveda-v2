@@ -117,7 +117,12 @@ describe("Explore links", () => {
 
 describe("Learn links", () => {
   it("KnowledgeCard -> /learn/[knowledgeId]", () => {
-    const a = { _id: "k1", title: "T", body: "b", author: actor, createdAt: ts };
+    const a = {
+      _id: "k1", title: "T", body: "b", region: "Bihar",
+      category: { slug: "water_conservation", displayName: "Water Conservation" },
+      topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
+      status: "approved", author: actor, reviewHistory: [], createdAt: ts, updatedAt: ts,
+    };
     expectResolves(render(<KnowledgeCard article={a as never} />).container, ["/learn/k1"]);
   });
 
@@ -153,7 +158,12 @@ describe("Learn links", () => {
   });
 
   it("WorkflowArticle: approved -> published article; missing -> My articles", async () => {
-    const base = { _id: "k1", title: "T", body: "b", region: "", author: actor, reviewHistory: [], createdAt: ts, updatedAt: ts };
+    const base = {
+      _id: "k1", title: "T", body: "b", region: "Bihar",
+      category: { slug: "water_conservation", displayName: "Water Conservation" },
+      topics: [{ slug: "water_reuse", displayName: "Water Reuse" }],
+      author: actor, reviewHistory: [], createdAt: ts, updatedAt: ts,
+    };
     mockGetWorkflow.mockResolvedValue({ ...base, status: "approved" });
     const { container, unmount } = render(<WorkflowArticle knowledgeId="k1" />);
     await screen.findByRole("link", { name: "View published article" });
