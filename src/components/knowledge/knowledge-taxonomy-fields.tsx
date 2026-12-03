@@ -88,6 +88,11 @@ export function KnowledgeTaxonomyFields({
       >
         <legend className="text-sm font-medium">Topics / Tags <span aria-hidden="true">*</span></legend>
         <p className="text-muted-foreground text-xs">Select at least one active topic.</p>
+        {topicError && (
+          <p id="knowledge-topics-error" role="alert" className="text-destructive text-xs">
+            {topicError}
+          </p>
+        )}
         {retiredTopics.length > 0 && (
           <div className="rounded-md border border-dashed px-3 py-2 text-sm">
             <p className="font-medium">Retired topics</p>
@@ -116,11 +121,6 @@ export function KnowledgeTaxonomyFields({
           </div>
         ) : (
           <p className="text-muted-foreground text-sm">No active topics.</p>
-        )}
-        {topicError && (
-          <p id="knowledge-topics-error" role="alert" className="text-destructive text-xs">
-            {topicError}
-          </p>
         )}
       </fieldset>
 
