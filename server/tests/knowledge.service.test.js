@@ -711,6 +711,27 @@ describe("listApprovedKnowledge (Issue #48 — public read)", () => {
     assert.equal(result.total, 1);
   });
 
+  it("excludes legacy approved records with whitespace Region even when regionKey is populated", async () => {
+    const legacy = await Knowledge.create({
+      title: "Blank display Region",
+      body: "Legacy body",
+      category: "other",
+      topics: ["water_reuse"],
+      region: "   ",
+      regionKey: "bihar",
+      author: fakeObjectId(),
+      status: "approved",
+      reviewHistory: [],
+    });
+
+    const result = await listApprovedKnowledge();
+    assert.equal(result.items.some((item) => String(item._id) === String(legacy._id)), false);
+    await assert.rejects(
+      () => getApprovedKnowledgeById(legacy._id),
+      (err) => err.code === DomainErrorCode.NOT_FOUND,
+    );
+  });
+
   it("excludes incomplete legacy approved records from public reads", async () => {
     const legacy = await Knowledge.create({
       title: "Incomplete legacy",
