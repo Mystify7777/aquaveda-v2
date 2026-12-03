@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { remediateIncompleteApprovedKnowledge } from "../scripts/migrate-knowledge-public-metadata.js";
 
 import {
   buildKnowledgeMigrationPatch,
@@ -156,6 +160,159 @@ test("Issue #282 completeness report and boolean predicate use the same missing-
   };
   assert.deepEqual(getIncompletePublicKnowledgeMetadataFields(document), ["topics"]);
   assert.equal(hasCompletePublicKnowledgeMetadata(document), false);
+});
+
+test("Issue #282 dry-run writes an atomic audit report without database mutations", async () => {
+  const reportFile = join(tmpdir(), "aquaveda-knowledge-metadata-dry-run-test.jsonl");
+  const files = new Map();
+  const calls = [];
+  const io = {
+    mkdir: async (...args) => calls.push(["mkdir", ...args]),
+    stat: async (path) => {
+      if (files.has(path)) return {};
+      const error = new Error("missing");
+      error.code = "ENOENT";
+      throw error;
+    },
+    rm: async (path) => {
+      calls.push(["rm", path]);
+      files.delete(path);
+    },
+    appendFile: async (path, content) => {
+      calls.push(["appendFile", path]);
+      files.set(path, (files.get(path) ?? "") + content);
+    },
+    rename: async (from, to) => {
+      calls.push(["rename", from, to]);
+      files.set(to, files.get(from));
+      files.delete(from);
+    },
+  };
+  const document = {
+    _id: "dry-1",
+    title: "Legacy",
+    status: "approved",
+    category: "other",
+    topics: [],
+    region: "",
+    regionKey: "",
+    updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+    reviewHistory: [],
+  };
+  let writes = 0;
+  const collection = {
+    find: () => ({
+      sort: () => ({
+        async *[Symbol.asyncIterator]() {
+          yield document;
+        },
+      }),
+    }),
+    bulkWrite: async () => { writes += 1; return { matchedCount: 0, modifiedCount: 0 }; },
+  };
+
+  const report = await remediateIncompleteApprovedKnowledge({
+    reportFile,
+    collection,
+    io,
+    clock: () => new Date("2026-12-03T08:00:00.000Z"),
+  });
+
+  assert.equal(report.candidates, 1);
+  assert.equal(report.incomplete, 1);
+  assert.equal(report.demoted, 0);
+  assert.equal(writes, 0);
+  assert.equal(report.reportFile, reportFile);
+  assert.equal(files.has(reportFile), true);
+  assert.equal([...files.keys()].some((path) => path.includes(".tmp-")), false);
+  assert.match(files.get(reportFile), /would-demote/);
+});
+
+test("Issue #282 refuses an existing report and keeps its contents intact", async () => {
+  const reportFile = join(tmpdir(), "aquaveda-knowledge-metadata-existing-report.jsonl");
+  const files = new Map([[reportFile, "operator evidence\n"]]);
+  const io = {
+    mkdir: async () => {},
+    stat: async (path) => {
+      if (files.has(path)) return {};
+      const error = new Error("missing");
+      error.code = "ENOENT";
+      throw error;
+    },
+    rm: async (path) => files.delete(path),
+    appendFile: async (path, content) => files.set(path, (files.get(path) ?? "") + content),
+    rename: async (from, to) => { files.set(to, files.get(from)); files.delete(from); },
+  };
+  let queried = false;
+  const collection = {
+    find: () => { queried = true; throw new Error("must not scan after report conflict"); },
+    bulkWrite: async () => { throw new Error("must not write"); },
+  };
+
+  await assert.rejects(
+    () => remediateIncompleteApprovedKnowledge({ reportFile, collection, io }),
+    /Refusing to overwrite existing migration report/,
+  );
+  assert.equal(queried, false);
+  assert.equal(files.get(reportFile), "operator evidence\n");
+  assert.equal([...files.keys()].some((path) => path.includes(".tmp-")), false);
+});
+
+test("Issue #282 partial migration publishes a failure audit and removes its temp file", async () => {
+  const reportFile = join(tmpdir(), "aquaveda-knowledge-metadata-failing-report.jsonl");
+  const files = new Map();
+  const io = {
+    mkdir: async () => {},
+    stat: async (path) => {
+      if (files.has(path)) return {};
+      const error = new Error("missing");
+      error.code = "ENOENT";
+      throw error;
+    },
+    rm: async (path) => files.delete(path),
+    appendFile: async (path, content) => files.set(path, (files.get(path) ?? "") + content),
+    rename: async (from, to) => { files.set(to, files.get(from)); files.delete(from); },
+  };
+  const documents = Array.from({ length: 500 }, (_, index) => ({
+    _id: `partial-${index}`,
+    title: `Legacy ${index}`,
+    status: "approved",
+    category: "other",
+    topics: [],
+    region: "",
+    regionKey: "",
+    updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+    reviewHistory: [],
+  }));
+  let bulkCalls = 0;
+  const collection = {
+    find: () => ({
+      sort: () => ({
+        async *[Symbol.asyncIterator]() {
+          for (const document of documents) yield document;
+        },
+      }),
+    }),
+    bulkWrite: async () => {
+      bulkCalls += 1;
+      throw new Error("simulated bulk failure");
+    },
+  };
+
+  await assert.rejects(
+    () => remediateIncompleteApprovedKnowledge({
+      apply: true,
+      reportFile,
+      collection,
+      io,
+      clock: () => new Date("2026-12-03T08:00:00.000Z"),
+    }),
+    /simulated bulk failure/,
+  );
+  assert.equal(bulkCalls, 1);
+  assert.equal(files.has(reportFile), false);
+  assert.equal([...files.keys()].some((path) => path.endsWith(".failed-1764748800000")), true);
+  assert.equal([...files.keys()].some((path) => path.includes(".tmp-")), false);
 });
 
 test("classification covers every active Category with representative vectors", () => {
