@@ -342,7 +342,13 @@ test("Issue #282 partial migration publishes a failure audit and removes its tem
   );
   assert.equal(bulkCalls, 1);
   assert.equal(files.has(reportFile), false);
-  assert.equal([...files.keys()].some((path) => path.endsWith(".failed-1764748800000")), true);
+  const failedPath = [...files.keys()].find((path) => path.endsWith(".failed-1764748800000"));
+  assert.ok(failedPath);
+  const failedContents = files.get(failedPath);
+  assert.match(failedContents, /"id":"partial-0"/);
+  assert.match(failedContents, /"id":"partial-499"/);
+  assert.match(failedContents, /"type":"migration-failure"/);
+  assert.match(failedContents, /"attemptedCandidates":500/);
   assert.equal([...files.keys()].some((path) => path.includes(".tmp-")), false);
 });
 
