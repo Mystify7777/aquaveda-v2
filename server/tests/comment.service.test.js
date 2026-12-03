@@ -351,7 +351,9 @@ describe("getCommentThread (Issue #48 — public read)", () => {
   it("REGRESSION (Issue #48 review): a WIKI thread on a rejected Knowledge article is not publicly readable", async () => {
     const author = fakeActor("USER");
     const expert = fakeActor("EXPERT");
-    const rejected = await createKnowledge(author, { title: "t", body: "b", category: "other" });
+    const rejected = await createKnowledge(author, {
+      title: "t", body: "b", category: "other", topics: ["water_reuse"], region: "Bihar",
+    });
     await submitForReview(author, rejected._id);
     await reject(expert, rejected._id, "needs work");
     await createComment(author, {
