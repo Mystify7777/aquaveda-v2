@@ -339,6 +339,9 @@ describe("WorkflowArticle — revise (rejected -> draft)", () => {
   const rejected = () =>
     article({
       status: "rejected",
+      category: undefined,
+      topics: [],
+      region: "   ",
       reviewHistory: [{ decision: "rejected", reviewer: REVIEWER, feedback: "Needs sources", timestamp: "2026-03-07T10:00:00.000Z" }],
     });
 
