@@ -131,7 +131,7 @@ export async function remediateIncompleteApprovedKnowledge({
     await appendAuditBatch(batchRecords);
 
     if (apply && operations.length > 0) {
-      const result = await Knowledge.collection.bulkWrite(operations, {
+      const result = await collection.bulkWrite(operations, {
         ordered: true,
       });
       summary.matchedForDemotion += result.matchedCount;
@@ -164,7 +164,7 @@ export async function remediateIncompleteApprovedKnowledge({
     if (temporaryReportFile && temporaryReportCreated) {
       const failedReport = `${destinationReportFile}.failed-${summary.migrationTimestamp.getTime()}`;
       try {
-        await appendFile(
+        await io.appendFile(
           temporaryReportFile,
           JSON.stringify({
             type: "migration-failure",
