@@ -469,7 +469,21 @@ describe("REAL process crashes (SIGKILL) and recovery by a restarted process", (
     it(`${op}: SIGKILL at ${boundary} -> state committed, outbox=${expected.outbox}, events=${expected.events}; a restarted process recovers exactly one event`, async () => {
       const { admin, target } = await setup(op);
       const child = runChild({ OP: op, CRASH_AT: boundary, ACTOR_ID: admin.id, TARGET_ID: target.id });
-      assert.equal(child.signal, "SIGKILL", `child must die by SIGKILL (stderr: ${child.stderr})`);
+      // Node reports the terminating signal on POSIX. On Windows, SIGKILL is
+      // implemented as a forced process termination and ChildProcess.signal is
+      // null; the process instead reports a non-zero exit status. The database
+      // assertions below verify that termination happened at the intended
+      // protocol boundary, so preserve that stronger behavioral check on both.
+      assert.ifError(child.error);
+      if (process.platform === "win32") {
+        assert.notEqual(
+          child.status,
+          0,
+          `child must be forcibly terminated (exit status: ${child.status}, stderr: ${child.stderr})`,
+        );
+      } else {
+        assert.equal(child.signal, "SIGKILL", `child must die by SIGKILL (stderr: ${child.stderr})`);
+      }
 
       const key = OPS[op].key(target.id);
       assert.equal((await outbox(target.id)).length, expected.outbox);
