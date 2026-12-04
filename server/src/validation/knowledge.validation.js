@@ -20,7 +20,7 @@ export const createKnowledgeSchema = z.object({
   category: z.string().trim().min(1, "category is required"),
   topics: z.array(z.string().trim().min(1, "topic must not be empty")).min(1, "at least one topic is required"),
   // Region is a freeform display value; regionKey is derived server-side.
-  region: z.string().trim().min(1, "region is required"),
+  region: z.string().refine((value) => value.trim().length > 0, "region is required"),
 });
 
 /**
@@ -107,7 +107,7 @@ export const reviseKnowledgeSchema = z.object({
   body: z.string().trim().min(1, "body must not be empty if provided").optional(),
   category: z.string().trim().min(1, "category must not be empty if provided").optional(),
   topics: z.array(z.string().trim().min(1, "topic must not be empty")).optional(),
-  region: z.string().trim().optional(),
+  region: z.string().refine((value) => value.trim().length > 0, "region must not be empty if provided").optional(),
 });
 
 const multiValueQueryParam = z.preprocess(
