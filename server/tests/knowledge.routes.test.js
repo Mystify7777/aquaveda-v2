@@ -121,7 +121,7 @@ describe("POST /api/v1/knowledge", () => {
     const { accessToken } = await makeAuthedUser("USER");
     const res = await request("POST", "/api/v1/knowledge", {
       cookies: authCookie(accessToken),
-      body: { title: "Drip irrigation basics", body: "How to set up drip irrigation.", category: "agriculture_irrigation", topics: ["efficient_irrigation"], region: "Bihar" },
+      body: { title: "Drip irrigation basics", body: "How to set up drip irrigation.", category: "agriculture_irrigation", topics: ["efficient_irrigation"], region: "  Bihar\u00a0 " },
     });
 
     assert.equal(res.status, 201);
@@ -129,6 +129,7 @@ describe("POST /api/v1/knowledge", () => {
     assert.equal(typeof res.json.message, "string");
     assert.ok(res.json.message.length > 0);
     assert.equal(res.json.data.status, "draft");
+    assert.equal(res.json.data.region, "  Bihar\u00a0 ");
     assert.equal(Object.keys(res.json).sort().join(","), "data,message,success");
   });
 
