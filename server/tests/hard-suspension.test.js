@@ -250,21 +250,32 @@ describe("suspendAccount", () => {
     assert.equal((await eventsFor(target.id)).length, 1);
   });
 
-  it("when the audit write fails after the state change: state stays committed, the error surfaces, no false event exists", async () => {
+  it("when the audit key CONFLICTS after the state change (ADR-0014): the transition stays committed and succeeds with eventId null, the intent is kept and flagged as poison, no false event exists, sessions are still revoked", async () => {
     const admin = await makeUser("ADMIN");
     const target = await makeUser();
-    // Force a deterministic audit failure: the key the transition will use is already taken by a DIFFERENT event.
+    // Force a deterministic, permanent audit failure: the key the transition will use is already taken by a DIFFERENT event.
     await GovernanceEvent.create({
       idempotencyKey: `HARD_SUSPEND:${target.id}:1`, action: "MUTE", actorType: "USER", actor: admin.actor.id,
       target: oid(), previousState: "ACTIVE", resultingState: "MUTED",
     });
-    await assert.rejects(
-      () => suspendAccount(admin.actor, target.id, indefinite()),
-      (err) => err.details?.reason === "IDEMPOTENCY_KEY_CONFLICT",
-    );
-    assert.equal((await User.findById(target.id)).accountState, "HARD_SUSPENDED", "state change is not rolled back (see #204)");
+    const origError = console.error;
+    const logged = [];
+    console.error = (...a) => logged.push(a);
+    let res;
+    try {
+      res = await suspendAccount(admin.actor, target.id, indefinite());
+    } finally {
+      console.error = origError;
+    }
+    assert.equal(res.eventId, null, "committed; the audit event cannot be written");
+    assert.ok(logged.some((c) => String(c[0]).includes("POISON")), "the failure is loud, not silent");
+    assert.equal((await User.findById(target.id)).accountState, "HARD_SUSPENDED", "the state change is committed");
     assert.equal((await eventsFor(target.id, "HARD_SUSPEND")).length, 0, "never a false event");
     assert.equal(await Session.countDocuments({ userId: target.id }), 0, "session invalidation still happened");
+    // The intent is NOT lost: it is durable and flagged (previously this case was an unrecoverable gap, #204).
+    const [intent] = (await rawUser(target.id)).governanceOutbox;
+    assert.equal(intent.key, `HARD_SUSPEND:${target.id}:1`);
+    assert.equal(intent.poison, true);
   });
 });
 
