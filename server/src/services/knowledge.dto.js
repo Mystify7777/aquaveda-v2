@@ -16,6 +16,8 @@
  * default.
  */
 
+import { getCategory, getTopic } from "../domain/knowledge-taxonomy.js";
+
 function toActor(user) {
   if (!user || typeof user !== "object" || !user._id) return null;
   return { _id: String(user._id), name: user.name, role: user.role };
@@ -40,9 +42,18 @@ export function toWorkflowKnowledgeSummaryDTO(doc) {
 
 /** Full workflow article, for the detail read. */
 export function toWorkflowKnowledgeDTO(doc) {
+  const category = getCategory(doc.category);
+  const topics = (doc.topics ?? [])
+    .map(getTopic)
+    .filter(Boolean)
+    .map(({ slug, displayName, status }) => ({ slug, displayName, status }));
+
   return {
     ...toSummary(doc),
-    category: doc.category,
+    ...(category
+      ? { category: { slug: category.slug, displayName: category.displayName, status: category.status } }
+      : {}),
+    topics,
     body: doc.body,
     reviewHistory: (doc.reviewHistory ?? []).map((entry) => ({
       decision: entry.decision,
@@ -66,11 +77,21 @@ export function toWorkflowKnowledgeDTO(doc) {
  */
 export function toPublicKnowledgeDTO(doc) {
   const d = typeof doc?.toObject === "function" ? doc.toObject() : doc;
+  const category = getCategory(d.category);
+  const topics = (d.topics ?? [])
+    .map(getTopic)
+    .filter(Boolean)
+    .map(({ slug, displayName }) => ({ slug, displayName }));
+
   return {
     _id: String(d._id),
     title: d.title,
     body: d.body,
     region: d.region,
+    ...(category
+      ? { category: { slug: category.slug, displayName: category.displayName } }
+      : {}),
+    topics,
     status: d.status,
     author: toActor(d.author),
     reviewHistory: (d.reviewHistory ?? []).map((entry) => ({

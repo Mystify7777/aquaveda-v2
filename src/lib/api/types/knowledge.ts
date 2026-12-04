@@ -11,11 +11,19 @@ export interface KnowledgeReviewHistoryEntry {
   timestamp: string;
 }
 
+export interface KnowledgeTaxonomyRef {
+  slug: string;
+  displayName: string;
+  status?: "ACTIVE" | "RETIRED";
+}
+
 export interface KnowledgeArticle {
   _id: string;
   title: string;
   body: string;
   region: string;
+  category?: KnowledgeTaxonomyRef;
+  topics?: KnowledgeTaxonomyRef[];
   status: KnowledgeStatus;
   author: PublicActor;
   reviewHistory: KnowledgeReviewHistoryEntry[];
@@ -23,12 +31,47 @@ export interface KnowledgeArticle {
   updatedAt: string;
 }
 
-export type KnowledgeListQuery = PaginationQuery;
+export interface KnowledgeListQuery extends PaginationQuery {
+  q?: string;
+  category?: string;
+  topic?: string[];
+  region?: string[];
+}
+
+export interface KnowledgeTaxonomyTerm {
+  slug: string;
+  displayName: string;
+}
+
+export interface KnowledgeRegionOption {
+  key: string;
+  displayName: string;
+}
+
+export interface KnowledgeTaxonomyMetadata {
+  categories: readonly KnowledgeTaxonomyTerm[];
+  topics: readonly KnowledgeTaxonomyTerm[];
+  regions: readonly KnowledgeRegionOption[];
+  query: {
+    search: "q";
+    category: "category";
+    topic: "topic";
+    region: "region";
+    pagination: {
+      page: "page";
+      limit: "limit";
+    };
+    repeatedValues: string;
+  };
+}
 
 /** Body of POST /api/v1/knowledge. Region is optional display text. */
 export interface CreateKnowledgePayload {
   title: string;
   body: string;
+  category: string;
+  topics: string[];
+  region?: string;
 }
 
 /**
@@ -86,5 +129,13 @@ export interface WorkflowReviewEntry {
 /** Full article from GET /api/v1/knowledge/:id/workflow. */
 export interface WorkflowKnowledge extends WorkflowKnowledgeSummary {
   body: string;
+  category?: KnowledgeTaxonomyRef;
+  topics: KnowledgeTaxonomyRef[];
   reviewHistory: WorkflowReviewEntry[];
+}
+
+
+/** Response from GET /api/v1/knowledge/:id/related (Issue #237). */
+export interface RelatedKnowledgeResponse {
+  items: KnowledgeArticle[];
 }

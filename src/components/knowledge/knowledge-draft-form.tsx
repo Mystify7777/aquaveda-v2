@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { createKnowledge } from "@/lib/api/knowledge";
+import { createKnowledge, getKnowledgeTaxonomyMetadata } from "@/lib/api/knowledge";
 import { KnowledgeFormField as Field } from "@/components/knowledge/knowledge-form-field";
 import { KnowledgeSubmitAction } from "@/components/knowledge/knowledge-submit-action";
-import type { CreatedKnowledgeDraft, KnowledgeLifecycleResult } from "@/lib/api/types/knowledge";
+import { KnowledgeTaxonomyFields } from "@/components/knowledge/knowledge-taxonomy-fields";
+import type { CreatedKnowledgeDraft, KnowledgeLifecycleResult, KnowledgeTaxonomyMetadata } from "@/lib/api/types/knowledge";
 import {
   EMPTY_KNOWLEDGE_DRAFT,
   validateKnowledgeDraft,
@@ -55,7 +56,7 @@ function toFailure(error: unknown): SubmitFailure {
   return { kind: "failure", message: "We could not save your draft. Try again." };
 }
 
-const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body"];
+const FIELD_ORDER: KnowledgeDraftField[] = ["title", "body", "category"];
 
 /**
  * Draft creation only. Auth gating is the route's job ((protected) layout →
@@ -67,12 +68,28 @@ export function KnowledgeDraftForm() {
   const [failure, setFailure] = React.useState<SubmitFailure | null>(null);
   const [pending, setPending] = React.useState(false);
   const [created, setCreated] = React.useState<CreatedKnowledgeDraft | null>(null);
+  const [metadata, setMetadata] = React.useState<KnowledgeTaxonomyMetadata | null>(null);
+  const [metadataError, setMetadataError] = React.useState<string | null>(null);
   const [submitted, setSubmitted] = React.useState<KnowledgeLifecycleResult | null>(null);
 
   // Ref guard: `pending` state lags a render, so rapid double submits could both pass a state check.
   const inFlight = React.useRef(false);
   const fieldRefs = React.useRef<Partial<Record<KnowledgeDraftField, HTMLElement | null>>>({});
   const successRef = React.useRef<HTMLHeadingElement>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    getKnowledgeTaxonomyMetadata()
+      .then((value) => {
+        if (!cancelled) setMetadata(value);
+      })
+      .catch(() => {
+        if (!cancelled) setMetadataError("We could not load the active Knowledge taxonomy. Try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (created) successRef.current?.focus();
@@ -88,11 +105,22 @@ export function KnowledgeDraftForm() {
     if (inFlight.current) return;
 
     setFailure(null);
+    if (!metadata) {
+      setMetadataError("The active Knowledge taxonomy is not available yet. Try again.");
+      return;
+    }
     const result = validateKnowledgeDraft(values);
     if (!result.ok) {
       setFieldErrors(result.errors);
       const first = FIELD_ORDER.find((f) => result.errors[f]);
       if (first) fieldRefs.current[first]?.focus();
+      return;
+    }
+
+    const activeTopics = new Set(metadata.topics.map((term) => term.slug));
+    const activeCategory = metadata.categories.some((term) => term.slug === values.category);
+    if (!activeCategory || values.topics.some((topic) => !activeTopics.has(topic))) {
+      setFailure({ kind: "validation", message: "Choose only active Category and Topic values." });
       return;
     }
     setFieldErrors({});
@@ -146,6 +174,12 @@ export function KnowledgeDraftForm() {
 
   return (
     <form onSubmit={handleSubmit} noValidate aria-busy={pending} className="space-y-4">
+      {metadataError && (
+        <div role="alert" className="text-destructive border-destructive/30 bg-destructive/5 rounded-md border p-3 text-sm">
+          {metadataError}
+        </div>
+      )}
+
       {failure && (
         <div
           role="alert"
@@ -174,6 +208,19 @@ export function KnowledgeDraftForm() {
             aria-required="true"
           />
         </Field>
+
+        {metadata && (
+          <KnowledgeTaxonomyFields
+            metadata={metadata}
+            category={values.category}
+            topics={values.topics}
+            region={values.region}
+            onCategoryChange={(value) => setField("category", value)}
+            onTopicsChange={(values) => setValues((current) => ({ ...current, topics: values }))}
+            onRegionChange={(value) => setField("region", value)}
+            disabled={pending}
+          />
+        )}
 
         <Field id="draft-body" label="Body" error={fieldErrors.body}>
           <Textarea
