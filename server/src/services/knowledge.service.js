@@ -120,7 +120,8 @@ export function assertCompletePublicKnowledgeMetadata({ category, topics, region
   return {
     category: resolvedCategory.slug,
     topics: [...seenTopics],
-    region: region.trim(),
+    // Region is user-facing display text. Only regionKey is normalized.
+    region,
   };
 }
 
