@@ -1484,3 +1484,18 @@ Composes the existing mutation endpoints (ADR-0010) under ADR-0012/#255 on the #
 ## 🔒 Locked — Knowledge Public Discovery Metadata (Issue #282)
 
 This records Issue #282's product decision: public Knowledge cards require complete discovery metadata, and legacy incomplete approved records are remediated to draft rather than remaining public exceptions.
+
+## 🔒 Locked — Durable governance audit consistency (ADR-0014, resolves #204)
+
+Source: `docs/adr/ADR-0014-durable-governance-audit-consistency.md`; operations: `docs/ops/governance-audit-recovery.md`. No change to governance policy, event meanings, private-reason visibility or retention.
+
+- **GOV-D1 — Same-document outbox.** The audit intent is `$push`ed onto `User.governanceOutbox` in the SAME conditional atomic update that changes account state, so it exists iff the transition committed. Chosen over a transaction (not a verified production prerequisite) and over reconciliation (reason/actor/safeReason not derivable from state). Revisit: a verified transaction-capable topology plus a second multi-document governance requirement.
+- **GOV-D2 — Explicit two-step protocol.** `stageTransitionEvent` BEFORE the write, `settleTransitionEvent` AFTER; `recordTransitionEvent` removed. Applies to mute, suspend, admin lift, expiry lift (request, login, sweep).
+- **GOV-D3 — Preserved:** conditional atomic rules, `accountStateVersion` pin, key `<ACTION>:<target>:<version+1>`, unique `idempotencyKey`, concurrent/expiry safety (a lost race stages nothing).
+- **GOV-D4 — At-least-once into an idempotent sink.** Insert first, then `$pull`; a crash between re-delivers a no-op. Original `occurredAt` kept.
+- **GOV-D5 — Delivery failure never fails a committed transition.** Success with `eventId: null`; intent stays (behavior change vs 5xx-after-commit; validation now precedes the write).
+- **GOV-D6 — Poison.** Same-key/different-content (or invalid intent) is flagged, not retried, never overwritten, counted in stats; manual investigation.
+- **GOV-D7 — Recovery loop.** Start-up + every 60 s, non-overlapping per process, idempotent across instances; started/stopped in `src/server.js`; served by partial index `user_governance_outbox_pending`.
+- **GOV-D8 — Privacy.** Private reason lives in the outbox only until delivery: `select: false`, stripped by `toJSON`, in no DTO; tests assert no HTTP surface returns it.
+- **GOV-D9 — Monitoring:** `[governance-audit]` log lines and `getGovernanceOutboxStats()`.
+- **GOV-D10 — Rules for future callers** (#176/#177/#178/#180, Operator tools): stage, merge into the same update, settle, never insert events directly; deletion must deliver pending intents first. **Discovered, out of scope:** #262's transaction requirement is undocumented/unverified for production; `docs/engineering/testing.md` still describes a plain `mongo:7` CI service while CI runs `rs0`.
