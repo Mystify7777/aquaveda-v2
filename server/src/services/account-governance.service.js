@@ -10,7 +10,7 @@ import {
 import { ACTOR_TYPES, GOVERNANCE_ACTIONS, REASON_MAX_LENGTH } from "../domain/governance-event.js";
 import { NOT_ADMIN_FILTER, adminTargetingViolation } from "../domain/admin-targeting.js";
 import { requireActor, requireRole } from "./authorization.js";
-import { recordTransitionEvent } from "./governance-audit.js";
+import { settleTransitionEvent, stageTransitionEvent } from "./governance-audit.js";
 import {
   DomainError,
   DomainErrorCode,
@@ -29,7 +29,7 @@ import {
  * `accountStateVersion` in the same write; the resulting record is checked
  * with `validateAccountRecord`), per ADR-0006 and the #171/#173 invariant. It
  * is followed by exactly one idempotent governance event through the shared
- * `recordTransitionEvent` seam (key `${action}:${target}:${newVersion}`).
+ * stage/settle audit protocol of `governance-audit.js` (ADR-0014, #204; key `${action}:${target}:${newVersion}`).
  *
  * Legal transitions implemented here (ADR-0010 §1; others are deferred and are
  * therefore rejected with INVALID_STATE, never guessed):
@@ -234,7 +234,8 @@ function toResult(user, event) {
           safeReason: user.accountRestriction.safeReason ?? null,
         }
       : null,
-    eventId: String(event._id),
+    // null while the audit event is still pending delivery (ADR-0014): the transition IS committed.
+    eventId: event ? String(event._id) : null,
   };
 }
 
@@ -274,22 +275,11 @@ export async function muteAccount(actorContext, targetId, input = {}, { now = ne
   const version = target.accountStateVersion ?? 0;
   await runHook("afterTargetRead", { operation: "mute", targetId });
 
-  const updated = await User.findOneAndUpdate(
-    { _id: targetId, ...NOT_ADMIN_FILTER, ...stateFilter(ACCOUNT_STATES.ACTIVE), ...versionFilter(version) },
-    {
-      $set: {
-        accountState: ACCOUNT_STATES.MUTED,
-        accountStateChangedAt: now,
-        accountRestriction: restriction,
-      },
-      $inc: { accountStateVersion: 1 },
-    },
-    { new: true },
-  ).select(STATE_PROJECTION);
-  if (!updated) throw await diagnoseZeroMatch(targetId);
-
-  const { event } = await recordTransitionEvent({
-    idempotencyKey: `${GOVERNANCE_ACTIONS.MUTE}:${targetId}:${updated.accountStateVersion}`,
+  // ADR-0014: stage the audit intent BEFORE the write (validates the whole event input) and commit it in
+  // the SAME conditional atomic update as the state change. The filter pins `accountStateVersion`, so
+  // `version + 1` is exactly the version this write produces, which is what the key is derived from.
+  const staged = stageTransitionEvent({
+    idempotencyKey: `${GOVERNANCE_ACTIONS.MUTE}:${targetId}:${version + 1}`,
     action: GOVERNANCE_ACTIONS.MUTE,
     actorType: ACTOR_TYPES.USER,
     actor: actorContext.id,
@@ -300,6 +290,22 @@ export async function muteAccount(actorContext, targetId, input = {}, { now = ne
     safeReason,
     occurredAt: now,
   });
+  const updated = await User.findOneAndUpdate(
+    { _id: targetId, ...NOT_ADMIN_FILTER, ...stateFilter(ACCOUNT_STATES.ACTIVE), ...versionFilter(version) },
+    {
+      $set: {
+        accountState: ACCOUNT_STATES.MUTED,
+        accountStateChangedAt: now,
+        accountRestriction: restriction,
+      },
+      $inc: { accountStateVersion: 1 },
+      ...staged.update,
+    },
+    { new: true },
+  ).select(STATE_PROJECTION);
+  if (!updated) throw await diagnoseZeroMatch(targetId);
+
+  const { event } = await settleTransitionEvent(staged);
   return toResult(updated, event);
 }
 
@@ -365,6 +371,21 @@ export async function suspendAccount(actorContext, targetId, input = {}, { now =
   const version = target.accountStateVersion ?? 0;
   await runHook("afterTargetRead", { operation: "suspend", targetId });
 
+  // ADR-0014: stage the audit intent BEFORE the write (validates the whole event input) and commit it in
+  // the SAME conditional atomic update as the state change. The filter pins `accountStateVersion`, so
+  // `version + 1` is exactly the version this write produces, which is what the key is derived from.
+  const staged = stageTransitionEvent({
+    idempotencyKey: `${GOVERNANCE_ACTIONS.HARD_SUSPEND}:${targetId}:${version + 1}`,
+    action: GOVERNANCE_ACTIONS.HARD_SUSPEND,
+    actorType: ACTOR_TYPES.USER,
+    actor: actorContext.id,
+    target: targetId,
+    previousState: ACCOUNT_STATES.ACTIVE,
+    resultingState: ACCOUNT_STATES.HARD_SUSPENDED,
+    reason,
+    safeReason,
+    occurredAt: now,
+  });
   const updated = await User.findOneAndUpdate(
     { _id: targetId, ...NOT_ADMIN_FILTER, ...stateFilter(ACCOUNT_STATES.ACTIVE), ...versionFilter(version) },
     {
@@ -374,6 +395,7 @@ export async function suspendAccount(actorContext, targetId, input = {}, { now =
         accountRestriction: restriction,
       },
       $inc: { accountStateVersion: 1 },
+      ...staged.update,
     },
     { new: true },
   ).select(STATE_PROJECTION);
@@ -385,18 +407,7 @@ export async function suspendAccount(actorContext, targetId, input = {}, { now =
   await runHook("afterFlip", { ...suspendCtx, targetId });
   await cleanupSessions(suspendCtx, targetId, updated.authGeneration ?? 0);
 
-  const { event } = await recordTransitionEvent({
-    idempotencyKey: `${GOVERNANCE_ACTIONS.HARD_SUSPEND}:${targetId}:${updated.accountStateVersion}`,
-    action: GOVERNANCE_ACTIONS.HARD_SUSPEND,
-    actorType: ACTOR_TYPES.USER,
-    actor: actorContext.id,
-    target: targetId,
-    previousState: ACCOUNT_STATES.ACTIVE,
-    resultingState: ACCOUNT_STATES.HARD_SUSPENDED,
-    reason,
-    safeReason,
-    occurredAt: now,
-  });
+  const { event } = await settleTransitionEvent(staged);
   return toResult(updated, event);
 }
 
@@ -439,12 +450,27 @@ async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason
     filter["accountRestriction.kind"] = RESTRICTION_KINDS.TEMPORARY;
     filter["accountRestriction.expiresAt"] = { $lte: now };
   }
+  // ADR-0014: stage the audit intent BEFORE the write (validates the whole event input) and commit it in
+  // the SAME conditional atomic update as the state change. The filter pins `accountStateVersion`, so
+  // `version + 1` is exactly the version this write produces, which is what the key is derived from.
+  const staged = stageTransitionEvent({
+    idempotencyKey: `${cfg.liftAction}:${targetId}:${version + 1}`,
+    action: cfg.liftAction,
+    actorType: mode === "admin" ? ACTOR_TYPES.USER : ACTOR_TYPES.SYSTEM,
+    ...(mode === "admin" ? { actor: actorContext.id } : {}),
+    target: targetId,
+    previousState: cfg.state,
+    resultingState: ACCOUNT_STATES.ACTIVE,
+    ...(reason ? { reason } : {}),
+    occurredAt: mode === "admin" ? now : expiredAt,
+  });
   const updated = await User.findOneAndUpdate(
     filter,
     {
       $set: { accountState: ACCOUNT_STATES.ACTIVE, accountStateChangedAt: now },
       $unset: { accountRestriction: "" },
       $inc: restoreIncrements(cfg),
+      ...staged.update,
     },
     { new: true },
   ).select(STATE_PROJECTION);
@@ -460,17 +486,7 @@ async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason
     await cleanupSessions(ctx, targetId, (updated.authGeneration ?? 1) - 1);
   }
 
-  const { event } = await recordTransitionEvent({
-    idempotencyKey: `${cfg.liftAction}:${targetId}:${updated.accountStateVersion}`,
-    action: cfg.liftAction,
-    actorType: mode === "admin" ? ACTOR_TYPES.USER : ACTOR_TYPES.SYSTEM,
-    ...(mode === "admin" ? { actor: actorContext.id } : {}),
-    target: targetId,
-    previousState: cfg.state,
-    resultingState: ACCOUNT_STATES.ACTIVE,
-    ...(reason ? { reason } : {}),
-    occurredAt: mode === "admin" ? now : expiredAt,
-  });
+  const { event } = await settleTransitionEvent(staged);
   return mode === "admin" ? toResult(updated, event) : { lifted: true };
 }
 

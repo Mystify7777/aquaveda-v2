@@ -159,6 +159,13 @@ descriptive errors before opening database connections or listening on ports:
   targets a database ending in `_dev`. If `TEST_MONGO_URI` is omitted, tests
   transparently start an isolated in-process `mongodb-memory-server`.
 
+### Governance audit recovery (ADR-0014, #204)
+
+The API process starts a recovery loop after it begins listening (immediately, then every 60 s) that re-delivers governance
+audit events whose in-request delivery did not complete. It needs no extra environment variables and no replica set or
+transaction support; it is idempotent, so several instances can run it. Monitoring and failure modes:
+`docs/ops/governance-audit-recovery.md`.
+
 ### Local ADMIN provisioning (development only)
 
 There is no other way to obtain an `ADMIN` (registration always creates a

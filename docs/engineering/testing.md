@@ -169,6 +169,14 @@ Per-step durations from a 1-vCPU sandbox, for relative sizing only: `verify:mode
 `verify:validation` 0.2s, `verify:cookie-config` 0.1s, `test:node` 0.2s, `lint` 16.8s,
 `typecheck` 4.9s, `test:vitest` 124.8s.
 
+## Governance audit durability tests (#204, ADR-0014)
+
+`server/tests/governance-audit-durability.test.js` covers the audit protocol: state-write-then-event-failure, every protocol
+boundary (deterministic hooks **and** real `SIGKILL` of a child process via `tests/helpers/audit-crash-child.mjs`), restart
+recovery, repeated/concurrent delivery, key conflicts, concurrent transitions, request/login/sweep expiry, and privacy. It does
+**not** use transactions, so it must pass on a single-node replica set (CI) **and** a plain standalone `mongod`
+(`TEST_MONGO_URI` may point at either); crash children inherit `TEST_MONGO_URI`.
+
 ## CI (#84)
 
 `.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`.

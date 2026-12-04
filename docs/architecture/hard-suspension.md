@@ -133,6 +133,9 @@ non-transactional operation behind the shared `recordTransitionEvent` seam; a
 failure after the state change leaves a missing event, never a false one.
 Durable state/event atomicity is #204's scope and is **not** delivered here.
 
+> **Superseded (#204, ADR-0014):** closed. State change and audit intent now commit in one single-document write and delivery is
+> idempotent and recoverable (including the "after cleanup, before the event" row above). See `docs/ops/governance-audit-recovery.md`.
+
 **Testability.** The restoration core and the suspension write expose inert
 hook points (`governanceTestHooks`: `afterRead`, `afterFlip`, `beforeCleanup`),
 unassigned in production, so tests force every interleaving with explicit
@@ -225,6 +228,9 @@ in-the-restoring-write generation bump.
 
 ## Audit consistency (shared seam, depends on #204)
 
+> **Update (#204, ADR-0014):** implemented. The seam is the stage/settle protocol of `server/src/services/governance-audit.js`
+> (a same-document outbox), not a single function; the text below is the pre-#204 description, retained as history.
+
 All governance transitions (MUTE, MUTE_LIFTED, HARD_SUSPEND, SUSPENSION_LIFTED)
 call one function, `recordTransitionEvent`
 (`server/src/services/governance-audit.js`), after their atomic state update.
@@ -266,5 +272,5 @@ state stays committed and no false event exists.
 - A racing refresh can leave a residual Session document after suspension; it is
   inert while suspended and unusable after restoration (generation mismatch)
   until a bound cleanup, a login-time purge or the Session TTL removes it.
-- Durable audit consistency: #204. Sweep scheduling, user-facing suspension
+- Durable audit consistency: #204 (**done**, ADR-0014). Sweep scheduling, user-facing suspension
   details and appeals: later issues.

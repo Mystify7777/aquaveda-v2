@@ -3,6 +3,7 @@ import "dotenv/config";
 import { createApp } from "./app.js";
 import { connectDB, disconnectDB } from "./config/db.js";
 import { validateStartupConfig } from "./config/env.js";
+import { startGovernanceAuditRecovery } from "./services/governance-audit.js";
 
 /**
  * Process entry point.
@@ -19,6 +20,7 @@ import { validateStartupConfig } from "./config/env.js";
 const PORT = process.env.PORT || 5000;
 
 let httpServer;
+let auditRecovery;
 
 async function start() {
   try {
@@ -30,6 +32,11 @@ async function start() {
     httpServer = app.listen(PORT, () => {
       console.log(`[server] AquaVeda API listening on port ${PORT}`);
     });
+
+    // Governance audit recovery (ADR-0014, #204): one run now (crash recovery
+    // after a restart) and then on an interval. Idempotent, so several
+    // instances can run it. Not a prerequisite for serving requests.
+    auditRecovery = startGovernanceAuditRecovery();
   } catch (error) {
     console.error("[server] Startup failed:", error.message);
     process.exit(1);
@@ -42,6 +49,9 @@ async function shutdown(signal) {
   if (httpServer) {
     await new Promise((resolve) => httpServer.close(resolve));
   }
+
+  // Let an in-flight recovery tick finish before the database goes away.
+  if (auditRecovery) await auditRecovery.stop();
 
   await disconnectDB();
 

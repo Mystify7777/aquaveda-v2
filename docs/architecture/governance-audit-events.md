@@ -142,3 +142,16 @@ for the out-of-band Operator restriction/restoration of an **Admin** account. It
 is **not implemented** (`ACTOR_TYPES` is still `USER | SYSTEM`); the Operator
 tool follow-up adds it with a required private reason that includes the change
 record identifier. Rejected Admin-targeting requests append no event.
+
+## Delivery protocol (ADR-0014, #204)
+
+Each transition stages an audit intent on the `User` document in the **same** conditional atomic update that changes
+state (`governanceOutbox`, `select: false`, never serialized), delivers it idempotently into `GovernanceEvent` (unique
+`idempotencyKey`), then removes the intent. A recovery loop re-delivers anything left behind.
+
+- Event content, keys (`<ACTION>:<target>:<resulting accountStateVersion>`), `occurredAt` semantics and visibility are
+  unchanged. A recovered event carries the original `occurredAt` (expiry: the restriction's `expiresAt`).
+- The mutation response's `eventId` is `null` while delivery is pending; the transition is committed.
+- A deterministic validation error in the event input now fails **before** the state write.
+- `recordTransitionEvent` is removed; use `stageTransitionEvent` / `settleTransitionEvent` (rules: ADR-0014).
+  Operations: `docs/ops/governance-audit-recovery.md`.

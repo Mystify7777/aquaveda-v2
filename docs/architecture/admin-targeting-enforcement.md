@@ -71,7 +71,7 @@ contract addition).
   (protected), only the Operator or expiry can.
 - **#177 / #178** (deletion) must add the last-capable-Admin guard (ADR-0012
   GOV-T5, follow-up F3). Neither exists yet, so nothing violates it today.
-- The governance event remains a second, non-transactional write (GOV-S9).
+- ~~The governance event remains a second, non-transactional write (GOV-S9).~~ Closed by #204 / ADR-0014: the audit intent commits in the same atomic write as the state change and delivery is recoverable.
 - Request-shape validation (zod, in the route) still precedes the target load, so
   an invalid body against an Admin target is `400`, not `403`. Protection precedes
   every state-dependent check.

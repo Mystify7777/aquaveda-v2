@@ -116,6 +116,10 @@ back, so the failure mode is a missing audit event, never a false one. Options
 for closing the gap (a transaction on replica sets, or an outbox on the User
 document) are not decided here.
 
+> **Superseded (#204, ADR-0014):** the gap is closed by a same-document outbox, with no replica-set or transaction
+> prerequisite; the limitation above is retained as history. `recordTransitionEvent` no longer exists; see
+> `docs/ops/governance-audit-recovery.md`.
+
 ## Unresolved / deferred
 
 - Allowlist entries for appeals and deletion/recovery (when built).

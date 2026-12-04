@@ -145,6 +145,41 @@ const accountRestrictionSchema = new Schema(
   { _id: false },
 );
 
+/**
+ * Pending governance audit intents (ADR-0014, #204): the "outbox" of the audit
+ * protocol. Written by the SAME conditional atomic update that changes account
+ * state, so it exists if and only if that transition committed (single-document
+ * atomicity holds on every MongoDB topology). It holds the complete event input
+ * (including the private `reason`, which is not derivable from state) until the
+ * event is durably inserted, then it is `$pull`ed. Never exposed: `select:
+ * false`, stripped by `toJSON`, and in no DTO. `attempts`/`lastError`/`poison`
+ * are delivery bookkeeping (error NAME only, never a message).
+ */
+const governanceOutboxReferenceSchema = new Schema(
+  { type: { type: String, required: true }, id: { type: Schema.Types.ObjectId, required: true } },
+  { _id: false },
+);
+const governanceOutboxEntrySchema = new Schema(
+  {
+    key: { type: String, required: true },
+    action: { type: String, required: true },
+    actorType: { type: String, required: true },
+    actor: { type: Schema.Types.ObjectId, default: undefined },
+    previousState: { type: String, required: true },
+    resultingState: { type: String, required: true },
+    reason: { type: String, default: undefined },
+    safeReason: { type: String, default: undefined },
+    references: { type: [governanceOutboxReferenceSchema], default: undefined },
+    occurredAt: { type: Date, required: true },
+    enqueuedAt: { type: Date, required: true },
+    attempts: { type: Number, min: 0, default: undefined },
+    lastAttemptAt: { type: Date, default: undefined },
+    lastError: { type: String, default: undefined },
+    poison: { type: Boolean, default: undefined },
+  },
+  { _id: false },
+);
+
 const userSchema = new Schema(
   {
     name: {
@@ -194,6 +229,8 @@ const userSchema = new Schema(
     // means 0 (no backfill needed); never exposed.
     authGeneration: { type: Number, min: 0, default: undefined },
     accountRestriction: { type: accountRestrictionSchema, default: undefined },
+    // Pending governance audit intents (ADR-0014): see governanceOutboxEntrySchema.
+    governanceOutbox: { type: [governanceOutboxEntrySchema], default: undefined, select: false },
     bio: {
       type: String,
       maxlength: BIO_MAX_LENGTH,
@@ -216,6 +253,8 @@ const userSchema = new Schema(
         // projection of the restriction is an explicit DTO decision (#175).
         delete ret.accountRestriction;
         delete ret.authGeneration;
+        // Pending audit intents carry the private governance reason (ADR-0014).
+        delete ret.governanceOutbox;
         return ret;
       },
     },
@@ -277,6 +316,14 @@ userSchema.index(
 // and role/state-filtered lists. Name-prefix search has no supporting index
 // (docs/architecture/admin-directory.md).
 userSchema.index({ createdAt: -1, _id: -1 }, { name: "user_directory_order" });
+
+// Audit recovery (ADR-0014, #204): finds accounts with pending governance audit
+// intents. Partial, so it indexes only the (normally empty) set of users with a
+// non-empty outbox and costs nothing for everyone else.
+userSchema.index(
+  { "governanceOutbox.key": 1 },
+  { name: "user_governance_outbox_pending", partialFilterExpression: { "governanceOutbox.key": { $exists: true } } },
+);
 
 // Approved index: unique email (uniqueness comes from `unique: true` above;
 // no separate index() call needed for this one).

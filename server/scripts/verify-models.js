@@ -396,6 +396,7 @@ check("8a. User has exactly the expected top-level fields", () => {
     "accountStateVersion",
     "accountStateChangedAt",
     "accountRestriction",
+    "governanceOutbox", // ADR-0014 (#204): pending audit intents, select:false
     "authGeneration",
     "bio",
     "expertApplication",
@@ -693,6 +694,49 @@ check("8m. GovernanceEvent (#172): exact fields, all event-domain fields immutab
   const idx = GovernanceEvent.schema.indexes();
   assert.ok(idx.some(([k, o]) => k.idempotencyKey === 1 && o.unique === true), "unique idempotencyKey index");
   assert.equal(GovernanceEvent.schema.path("reason").options.select, undefined);
+});
+
+// ---------------------------------------------------------------------
+// Governance audit outbox (ADR-0014, #204)
+// ---------------------------------------------------------------------
+check("9a. User.governanceOutbox is select:false and never serialized (carries the private reason)", () => {
+  assert.equal(User.schema.path("governanceOutbox").options.select, false, "outbox must be select:false");
+  const doc = new User({
+    name: "N",
+    email: "outbox@example.test",
+    passwordHash: "x",
+    governanceOutbox: [
+      {
+        key: "MUTE:abc:1",
+        action: "MUTE",
+        actorType: "USER",
+        previousState: "ACTIVE",
+        resultingState: "MUTED",
+        reason: "PRIVATE-REASON",
+        occurredAt: new Date(),
+        enqueuedAt: new Date(),
+      },
+    ],
+  });
+  assert.equal("governanceOutbox" in doc.toJSON(), false, "toJSON must strip the outbox");
+  assert.equal(JSON.stringify(doc.toJSON()).includes("PRIVATE-REASON"), false);
+});
+
+check("9b. User has the partial outbox index used by audit recovery (and it is partial)", () => {
+  const entry = User.schema.indexes().find(([, o]) => o.name === "user_governance_outbox_pending");
+  assert.ok(entry, "missing user_governance_outbox_pending");
+  assert.deepEqual(entry[0], { "governanceOutbox.key": 1 });
+  assert.deepEqual(entry[1].partialFilterExpression, { "governanceOutbox.key": { $exists: true } });
+});
+
+check("9c. outbox entries require the complete event input needed for faithful delivery", () => {
+  const entry = User.schema.path("governanceOutbox").schema;
+  for (const field of ["key", "action", "actorType", "previousState", "resultingState", "occurredAt", "enqueuedAt"]) {
+    assert.equal(entry.path(field).isRequired, true, `${field} must be required`);
+  }
+  for (const field of ["reason", "safeReason", "poison", "attempts", "lastError"]) {
+    assert.ok(entry.path(field), `${field} must exist`);
+  }
 });
 
 // ---------------------------------------------------------------------

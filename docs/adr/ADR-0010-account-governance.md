@@ -499,3 +499,9 @@ Admins cannot mute, suspend, or lift themselves or other Admins through the
 product; the last governance-capable Admin can never be restricted or removed;
 restricting or restoring an Admin is an out-of-band Operator act. §13's
 capability table is otherwise unchanged. The original text above is retained.
+
+## Update (2026-12-04): audit durability decided by ADR-0014
+
+ADR-0014 (resolves #204) closes the state-then-event gap with a same-document outbox, with no replica-set or
+transaction prerequisite. Governance policy, event meanings, private-reason visibility and retention in this
+ADR are unchanged. The original text above is retained.
