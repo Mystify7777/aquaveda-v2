@@ -44,7 +44,7 @@ import "dotenv/config";
  * Access and refresh token default lifetimes.
  */
 export const DEFAULT_ACCESS_TOKEN_EXPIRES = "15m";
-export const DEFAULT_REFRESH_TOKEN_EXPIRES = "7d";
+export const DEFAULT_REFRESH_TOKEN_EXPIRES = "30d";
 
 /**
  * Known placeholder / insecure values that must never be used in production.

@@ -165,6 +165,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     }, [runInitialization]);
 
+    // Keep active sessions alive without tying authentication to pointer/keyboard
+    // activity. The refresh cookie remains HttpOnly; tabs coordinate through the
+    // browser lock manager and never exchange token material.
+    React.useEffect(() => {
+        if (status !== "authenticated") return;
+
+        let disposed = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let refreshing = false;
+        let refreshDueAt = Date.now() + 13 * 60 * 1000;
+
+        const schedule = (delayMs: number) => {
+            if (timer) clearTimeout(timer);
+            refreshDueAt = Date.now() + delayMs;
+            timer = setTimeout(() => void refreshIfNeeded(), delayMs);
+        };
+
+        const refreshIfNeeded = async () => {
+            if (disposed || refreshing || statusRef.current !== "authenticated") return;
+            refreshing = true;
+            try {
+                const run = async () => refreshSession();
+                const result = typeof navigator !== "undefined" && navigator.locks
+                    ? await navigator.locks.request("aquaveda-auth-refresh", run)
+                    : await run();
+                if (disposed) return;
+                if (result) setAuthenticated(await withAccountState(result));
+                schedule(13 * 60 * 1000);
+            } catch {
+                // A transient outage must not log the user out or discard editor
+                // state. Retry with a short backoff; protected requests still
+                // surface genuine authorization failures independently.
+                schedule(60 * 1000);
+            } finally {
+                refreshing = false;
+            }
+        };
+
+        const reconcile = () => {
+            if (document.visibilityState === "visible" && Date.now() >= refreshDueAt) {
+                if (timer) clearTimeout(timer);
+                void refreshIfNeeded();
+            }
+        };
+
+        schedule(13 * 60 * 1000);
+        document.addEventListener("visibilitychange", reconcile);
+        window.addEventListener("focus", reconcile);
+        return () => {
+            disposed = true;
+            if (timer) clearTimeout(timer);
+            document.removeEventListener("visibilitychange", reconcile);
+            window.removeEventListener("focus", reconcile);
+        };
+    }, [status, setAuthenticated, withAccountState]);
+
     React.useEffect(() => {
         mounted.current = true;
         const generation = ++retryGeneration.current;
