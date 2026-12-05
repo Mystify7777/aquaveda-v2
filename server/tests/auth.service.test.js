@@ -157,6 +157,9 @@ describe("auth.service — refresh", () => {
   it("rotates successfully: old session consumed, new session issued", async () => {
     const { user, refreshToken } = await register(registerPayload());
     const oldDecoded = verifyRefreshToken(refreshToken);
+    const originalSession = await Session.findById(oldDecoded.sid);
+    assert.ok(originalSession.absoluteExpiresAt);
+    const absoluteExpiry = originalSession.absoluteExpiresAt.getTime();
 
     const rotated = await refresh(refreshToken);
     const newDecoded = verifyRefreshToken(rotated.refreshToken);
@@ -169,6 +172,18 @@ describe("auth.service — refresh", () => {
     const newSession = await Session.findById(newDecoded.sid);
     assert.ok(newSession, "the new session should exist");
     assert.equal(String(newSession.userId), String(user.id));
+    assert.equal(newSession.absoluteExpiresAt.getTime(), absoluteExpiry);
+    assert.ok(newSession.expiresAt.getTime() <= absoluteExpiry);
+  });
+
+  it("rejects a session after its absolute expiry even when sliding expiry is still in the future", async () => {
+    const { refreshToken } = await register(registerPayload());
+    const decoded = verifyRefreshToken(refreshToken);
+    await Session.updateOne(
+      { _id: decoded.sid },
+      { $set: { absoluteExpiresAt: new Date(Date.now() - 1), expiresAt: new Date(Date.now() + 60_000) } },
+    );
+    await assert.rejects(() => refresh(refreshToken), { code: DomainErrorCode.REFRESH_FAILED });
   });
 
   it("returns { user, accessToken, refreshToken }, matching register()/login()'s response shape exactly", async () => {

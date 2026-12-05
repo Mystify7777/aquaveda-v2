@@ -70,6 +70,8 @@ const sessionSchema = new Schema(
       type: Date,
       required: true,
     },
+    // Fixed at initial login/register and carried through every rotation.
+    absoluteExpiresAt: { type: Date, required: false },
     // The user's credential generation (User.authGeneration) at issuance
     // (#217/#219). Absent means 0, so existing Session records and users need
     // no migration, and it is stored only when non-zero. refresh() accepts a

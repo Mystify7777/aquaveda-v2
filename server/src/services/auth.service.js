@@ -103,7 +103,15 @@ function isDuplicateEmailError(err) {
  * @param {import("mongoose").Types.ObjectId | string} userId
  * @returns {Promise<{ accessToken: string, refreshToken: string, session: import("mongoose").Document }>}
  */
-async function prepareTokenPair(userId, gen = 0) {
+const ABSOLUTE_SESSION_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+
+async function prepareTokenPair(userId, gen = 0, absoluteExpiresAt = null) {
+  const now = Date.now();
+  const absoluteExpiry = absoluteExpiresAt ?? new Date(now + ABSOLUTE_SESSION_LIFETIME_MS);
+  const expiresAt = new Date(Math.min(
+    now + getRefreshTokenLifetimeMs(),
+    new Date(absoluteExpiry).getTime(),
+  ));
   // Mongoose assigns `_id` client-side as soon as the document is
   // constructed (before `.save()`), so it's available to embed in the
   // refresh JWT's `sid` claim before the Session is actually persisted.
@@ -111,7 +119,8 @@ async function prepareTokenPair(userId, gen = 0) {
     userId,
     tokenHash: "pending", // placeholder — overwritten below once the
     // refresh token (and therefore its hash) is known.
-    expiresAt: refreshExpiryDate(),
+    expiresAt,
+    absoluteExpiresAt: absoluteExpiry,
     // Bind the session to the credential generation it is issued under.
     // Absent = 0 (no migration for existing records or users).
     ...(gen > 0 ? { authGeneration: gen } : {}),
@@ -138,23 +147,10 @@ async function prepareTokenPair(userId, gen = 0) {
  * @param {import("mongoose").Types.ObjectId | string} userId
  * @returns {Promise<{ accessToken: string, refreshToken: string }>}
  */
-async function issueTokenPair(userId, gen = 0) {
-  const { accessToken, refreshToken, session } = await prepareTokenPair(userId, gen);
+async function issueTokenPair(userId, gen = 0, absoluteExpiresAt = null) {
+  const { accessToken, refreshToken, session } = await prepareTokenPair(userId, gen, absoluteExpiresAt);
   await session.save();
   return { accessToken, refreshToken };
-}
-
-// Mirrors JWT_REFRESH_EXPIRES's lifetime so Session.expiresAt stays in
-// sync with the refresh token's own actual expiry, per the
-// implementation plan's Phase B note ("kept in sync by the service
-// layer at creation/rotation time — not derived redundantly from the
-// JWT itself"). Phase F review correction: this now calls the single
-// shared duration parser in auth-tokens.js (`getRefreshTokenLifetimeMs`)
-// instead of maintaining its own independent regex — see that
-// function's own comment for why having two parsers for the same env
-// var was a real drift risk, not just a style nit.
-function refreshExpiryDate() {
-  return new Date(Date.now() + getRefreshTokenLifetimeMs());
 }
 
 /**
@@ -387,6 +383,10 @@ export async function refresh(rawRefreshToken) {
       userId: sub,
       tokenHash,
       expiresAt: { $gt: new Date() },
+      $or: [
+        { absoluteExpiresAt: { $exists: false } },
+        { absoluteExpiresAt: { $gt: new Date() } },
+      ],
     });
   } catch {
     throw refreshFailed("Refresh failed");
@@ -462,7 +462,11 @@ export async function refresh(rawRefreshToken) {
     throw refreshFailed("Refresh failed");
   }
 
-  const { accessToken, refreshToken: newRefreshToken } = await issueTokenPair(sub, reservation.authGeneration ?? 0);
+  const { accessToken, refreshToken: newRefreshToken } = await issueTokenPair(
+    sub,
+    reservation.authGeneration ?? 0,
+    consumed.absoluteExpiresAt ?? new Date(Date.now() + ABSOLUTE_SESSION_LIFETIME_MS),
+  );
   return {
     user: {
       id: reservation._id,
