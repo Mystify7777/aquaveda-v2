@@ -625,7 +625,8 @@ describe("Issue #173 — current account-state enforcement", () => {
 
     const user = await User.findOne({ email: "test@example.com" });
     assert.ok(user);
-    assert.equal(await Session.countDocuments({ userId: user._id }), 1);
+    // The rotated predecessor remains briefly for encrypted recovery.
+    assert.equal(await Session.countDocuments({ userId: user._id }), 2);
 
     await User.updateOne(
       { _id: user._id },
@@ -688,7 +689,7 @@ describe("Issue #173 — current account-state enforcement", () => {
 });
 
 describe("POST /api/v1/auth/refresh", () => {
-  it("rotates tokens: 200s, sets new cookies, and old refresh cookie no longer works afterward", async () => {
+  it("rotates tokens and replays the same successor when the old cookie is retried during recovery", async () => {
     const registerRes = await request("POST", "/api/v1/auth/register", { body: registerBody() });
     const oldCookies = parseSetCookies(registerRes.setCookieHeaders);
 
@@ -701,12 +702,13 @@ describe("POST /api/v1/auth/refresh", () => {
     assert.ok(newCookies.refresh_token);
     assert.notEqual(newCookies.refresh_token.value, oldCookies.refresh_token.value);
 
-    // Old (now-rotated) refresh cookie must no longer work.
+    // A retry after an ambiguous response returns the exact same successor.
     const reuseRes = await request("POST", "/api/v1/auth/refresh", {
       cookies: { refresh_token: oldCookies.refresh_token.value },
     });
-    assert.equal(reuseRes.status, 401);
-    assert.equal(reuseRes.json.code, "REFRESH_FAILED");
+    assert.equal(reuseRes.status, 200);
+    const recoveredCookies = parseSetCookies(reuseRes.setCookieHeaders);
+    assert.equal(recoveredCookies.refresh_token.value, newCookies.refresh_token.value);
   });
 
   it("401s and clears cookies for a missing refresh cookie", async () => {

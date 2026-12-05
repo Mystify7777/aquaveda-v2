@@ -72,6 +72,10 @@ const sessionSchema = new Schema(
     },
     // Fixed at initial login/register and carried through every rotation.
     absoluteExpiresAt: { type: Date, required: false },
+    // Encrypted, short-lived successor credentials used only to recover an
+    // ambiguous refresh rotation. Never stores plaintext token material.
+    rotationRecovery: { type: String, required: false, select: false },
+    rotationRecoveryExpiresAt: { type: Date, required: false, select: false },
     // The user's credential generation (User.authGeneration) at issuance
     // (#217/#219). Absent means 0, so existing Session records and users need
     // no migration, and it is stored only when non-zero. refresh() accepts a
@@ -105,6 +109,8 @@ sessionSchema.index({ userId: 1 });
 // the TTL note in the header comment above. It is not, and must never be
 // treated as, the runtime expiry check.
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// A rotated predecessor is retained only for the bounded recovery window.
+sessionSchema.index({ rotationRecoveryExpiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Session = mongoose.model("Session", sessionSchema);
 export default Session;

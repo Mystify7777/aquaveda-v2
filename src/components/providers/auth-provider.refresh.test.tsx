@@ -2,7 +2,13 @@ import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
-import { AuthProvider, useAuth } from "@/components/providers/auth-provider";
+import {
+  ACCESS_TOKEN_REFRESH_DELAY_MS,
+  ACCESS_TOKEN_TTL_MS,
+  AuthProvider,
+  useAuth,
+} from "@/components/providers/auth-provider";
+import { ApiError } from "@/lib/api/client";
 
 const getCurrentUser = vi.fn();
 const refreshSession = vi.fn();
@@ -36,6 +42,7 @@ beforeEach(() => {
   refreshSession.mockReset();
   logoutRequest.mockReset();
   initializeAuthSessionWithRetry.mockReset();
+  window.localStorage.clear();
   initializeAuthSessionWithRetry.mockResolvedValue({ user: user("USER"), status: "authenticated" });
 });
 
@@ -161,5 +168,145 @@ describe("AuthProvider bootstrap retry integration", () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId("who")).toHaveTextContent("anonymous:-");
+  });
+});
+
+
+describe("AuthProvider automatic refresh", () => {
+  it("keeps the refresh schedule two minutes ahead of the 15-minute server default", () => {
+    expect(ACCESS_TOKEN_TTL_MS).toBe(15 * 60 * 1000);
+    expect(ACCESS_TOKEN_REFRESH_DELAY_MS).toBe(ACCESS_TOKEN_TTL_MS - 2 * 60 * 1000);
+  });
+
+  it("refreshes on schedule and cleans up its timer on unmount", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockResolvedValue(user("USER"));
+    getCurrentUser.mockResolvedValue(user("USER"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByTestId("who")).toHaveTextContent("authenticated:USER");
+    expect(refreshSession).not.toHaveBeenCalled();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_REFRESH_DELAY_MS); });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_TTL_MS); });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("reconciles an overdue refresh when the tab regains focus", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockResolvedValue(user("USER"));
+    getCurrentUser.mockResolvedValue(user("USER"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    vi.setSystemTime(Date.now() + ACCESS_TOKEN_REFRESH_DELAY_MS + 1);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it("reconciles an overdue refresh when a hidden tab becomes visible", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockResolvedValue(user("USER"));
+    getCurrentUser.mockResolvedValue(user("USER"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    vi.setSystemTime(Date.now() + ACCESS_TOKEN_REFRESH_DELAY_MS + 1);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it("clears authentication on terminal refresh failures", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockRejectedValue(new ApiError("Refresh rejected", "http", 401, "REFRESH_FAILED"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_REFRESH_DELAY_MS); });
+    expect(screen.getByTestId("who")).toHaveTextContent("anonymous:-");
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it("retries transient network failures with bounded backoff", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockRejectedValueOnce(new ApiError("Network unavailable", "network"));
+    refreshSession.mockRejectedValueOnce(new ApiError("Server unavailable", "http", 503));
+    refreshSession.mockResolvedValue(user("USER"));
+    getCurrentUser.mockResolvedValue(user("USER"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_REFRESH_DELAY_MS); });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(refreshSession).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
+    expect(refreshSession).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(refreshSession).toHaveBeenCalledTimes(3);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it("caps repeated transient refresh retries at sixty seconds", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockRejectedValue(new ApiError("Network unavailable", "network"));
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_REFRESH_DELAY_MS); });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+
+    for (const delay of [1000, 2000, 4000, 8000, 16000, 32000]) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(delay); });
+    }
+    expect(refreshSession).toHaveBeenCalledTimes(7);
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_999); });
+    expect(refreshSession).toHaveBeenCalledTimes(7);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(refreshSession).toHaveBeenCalledTimes(8);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it("reuses the refreshed state after acquiring the cross-tab lock", async () => {
+    vi.useFakeTimers();
+    refreshSession.mockResolvedValue(user("USER"));
+    getCurrentUser.mockResolvedValue(user("EXPERT"));
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: vi.fn(async (_name: string, callback: () => Promise<unknown>) => {
+          window.localStorage.setItem("aquaveda-auth-refreshed-at", String(Date.now() + 1));
+          return callback();
+        }),
+      },
+    });
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_REFRESH_DELAY_MS); });
+    expect(navigator.locks.request).toHaveBeenCalledWith("aquaveda-auth-refresh", expect.any(Function));
+    expect(getCurrentUser).toHaveBeenCalled();
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(screen.getByTestId("who")).toHaveTextContent("authenticated:EXPERT");
+    view.unmount();
+    vi.useRealTimers();
   });
 });

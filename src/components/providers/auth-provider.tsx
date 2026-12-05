@@ -12,6 +12,7 @@ import {
 import type { AccountRestriction } from "@/lib/api/account-restriction";
 import { initializeAuthSessionWithRetry, restrictionForAccountState } from "@/lib/auth-state";
 import type { AuthUser } from "@/lib/api/types";
+import { ApiError } from "@/lib/api/client";
 
 export type AuthStatus =
     | "initializing"
@@ -40,6 +41,14 @@ type AuthContextValue = {
 };
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
+
+// Server default JWT_ACCESS_EXPIRES is 15m. Keep a 2m safety margin and
+// assert this shared timing invariant in auth-provider.refresh.test.tsx.
+export const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000;
+export const ACCESS_TOKEN_REFRESH_SKEW_MS = 2 * 60 * 1000;
+export const ACCESS_TOKEN_REFRESH_DELAY_MS = ACCESS_TOKEN_TTL_MS - ACCESS_TOKEN_REFRESH_SKEW_MS;
+const REFRESH_COORDINATION_KEY = "aquaveda-auth-refreshed-at";
+const MAX_REFRESH_RETRY_DELAY_MS = 60 * 1000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [status, setStatus] = React.useState<AuthStatus>("initializing");
@@ -174,7 +183,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         let disposed = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let refreshing = false;
-        let refreshDueAt = Date.now() + 13 * 60 * 1000;
+        let retryAttempt = 0;
+        let refreshCycleStartedAt = Date.now();
+        let refreshDueAt = refreshCycleStartedAt + ACCESS_TOKEN_REFRESH_DELAY_MS;
 
         const schedule = (delayMs: number) => {
             if (timer) clearTimeout(timer);
@@ -182,22 +193,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             timer = setTimeout(() => void refreshIfNeeded(), delayMs);
         };
 
+        const readRefreshMarker = () => {
+            try {
+                const value = window.localStorage.getItem(REFRESH_COORDINATION_KEY);
+                const timestamp = value ? Number(value) : 0;
+                return Number.isFinite(timestamp) ? timestamp : 0;
+            } catch {
+                return 0;
+            }
+        };
+
+        const writeRefreshMarker = () => {
+            try {
+                window.localStorage.setItem(REFRESH_COORDINATION_KEY, String(Date.now()));
+            } catch {
+                // Storage can be disabled. Web Locks still coordinate where available.
+            }
+        };
+
         const refreshIfNeeded = async () => {
             if (disposed || refreshing || statusRef.current !== "authenticated") return;
             refreshing = true;
             try {
-                const run = async () => refreshSession();
+                const run = async () => {
+                    // A tab may have waited for another tab's lock. Check the
+                    // shared marker only after acquiring the lock. Compare it
+                    // with this tab's refresh cycle start, not the timer firing
+                    // time, because background tabs can wake well after a peer.
+                    const refreshedAt = readRefreshMarker();
+                    if (refreshedAt > refreshCycleStartedAt) {
+                        const current = await getCurrentUser();
+                        if (current) {
+                            refreshCycleStartedAt = refreshedAt;
+                            return current;
+                        }
+                    }
+                    const result = await refreshSession();
+                    writeRefreshMarker();
+                    refreshCycleStartedAt = Date.now();
+                    return result;
+                };
                 const result = typeof navigator !== "undefined" && navigator.locks
                     ? await navigator.locks.request("aquaveda-auth-refresh", run)
                     : await run();
                 if (disposed) return;
+                retryAttempt = 0;
                 if (result) setAuthenticated(await withAccountState(result));
-                schedule(13 * 60 * 1000);
-            } catch {
-                // A transient outage must not log the user out or discard editor
-                // state. Retry with a short backoff; protected requests still
-                // surface genuine authorization failures independently.
-                schedule(60 * 1000);
+                schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
+            } catch (error) {
+                if (disposed) return;
+                if (error instanceof ApiError && error.kind === "aborted") return;
+
+                const terminal = error instanceof ApiError &&
+                    error.kind === "http" &&
+                    error.status !== undefined &&
+                    error.status >= 400 &&
+                    error.status < 500 &&
+                    error.status !== 408 &&
+                    error.status !== 429;
+
+                if (terminal) {
+                    setUser(null);
+                    setRestriction(null);
+                    setStatus("anonymous");
+                    try {
+                        window.localStorage.removeItem(REFRESH_COORDINATION_KEY);
+                    } catch {
+                        // Authentication state is still cleared in memory.
+                    }
+                    return;
+                }
+
+                // Network errors, timeouts, 408/429 and 5xx are transient.
+                // Exponential backoff is capped so recovery remains responsive.
+                retryAttempt += 1;
+                const delay = Math.min(1000 * (2 ** (retryAttempt - 1)), MAX_REFRESH_RETRY_DELAY_MS);
+                schedule(delay);
             } finally {
                 refreshing = false;
             }
@@ -210,7 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
         };
 
-        schedule(13 * 60 * 1000);
+        schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
         document.addEventListener("visibilitychange", reconcile);
         window.addEventListener("focus", reconcile);
         return () => {

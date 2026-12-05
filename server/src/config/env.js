@@ -136,6 +136,27 @@ export function getAccessSecret(env = process.env) {
 }
 
 /**
+ * Dedicated AES-256-GCM key for short-lived refresh-rotation recovery.
+ * The value must be canonical base64 encoding of exactly 32 random bytes.
+ *
+ * @param {Record<string, string | undefined>} [env=process.env]
+ * @returns {Buffer}
+ */
+export function getSessionRecoverySecret(env = process.env) {
+  const value = getRequiredEnv("SESSION_RECOVERY_SECRET", env);
+  let decoded;
+  try {
+    decoded = Buffer.from(value, "base64");
+  } catch {
+    throw new Error("SESSION_RECOVERY_SECRET must be base64-encoded 32-byte key material.");
+  }
+  if (decoded.length !== 32 || decoded.toString("base64") !== value) {
+    throw new Error("SESSION_RECOVERY_SECRET must be canonical base64 encoding of exactly 32 random bytes.");
+  }
+  return decoded;
+}
+
+/**
  * Resolves the refresh token signing/verification secret.
  * Enforces that JWT_REFRESH_SECRET is set, non-empty, and NOT identical
  * to JWT_ACCESS_SECRET (access vs. refresh secret separation).
@@ -209,6 +230,7 @@ export function validateAuthConfig(env = process.env) {
   // 1. Validate secrets presence and distinctness
   const accessSecret = getAccessSecret(env);
   const refreshSecret = getRefreshSecret(env);
+  const recoverySecret = getSessionRecoverySecret(env);
 
   // 2. Validate token lifetimes and relative ordering
   const accessDuration = env.JWT_ACCESS_EXPIRES || DEFAULT_ACCESS_TOKEN_EXPIRES;
@@ -220,6 +242,12 @@ export function validateAuthConfig(env = process.env) {
     throw new Error(
       `Invalid token lifetime configuration: JWT_ACCESS_EXPIRES ("${accessDuration}") ` +
         `must be strictly shorter than JWT_REFRESH_EXPIRES ("${refreshDuration}").`
+    );
+  }
+  if (accessMs !== parseDurationToMs(DEFAULT_ACCESS_TOKEN_EXPIRES)) {
+    throw new Error(
+      `Invalid token lifetime configuration: JWT_ACCESS_EXPIRES is locked to ${DEFAULT_ACCESS_TOKEN_EXPIRES} ` +
+        "because the client refresh scheduler uses the same 15-minute invariant. Update both sides and their tests together."
     );
   }
 
@@ -240,6 +268,12 @@ export function validateAuthConfig(env = process.env) {
         "Production security violation: JWT_REFRESH_SECRET must be at least 32 characters long. " +
           "Generate a secure secret with: openssl rand -base64 32"
       );
+    }
+    if (recoverySecret.toString("base64") === accessSecret || recoverySecret.toString("base64") === refreshSecret) {
+      throw new Error("Production security violation: SESSION_RECOVERY_SECRET must be distinct from both JWT signing secrets.");
+    }
+    if (new Set(recoverySecret).size < 8) {
+      throw new Error("Production security violation: SESSION_RECOVERY_SECRET does not contain sufficient key diversity.");
     }
 
     const lowerAccess = accessSecret.toLowerCase();

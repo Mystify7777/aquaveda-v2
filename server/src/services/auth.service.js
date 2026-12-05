@@ -21,6 +21,8 @@ import {
   verifyRefreshToken,
   hashRefreshToken,
   getRefreshTokenLifetimeMs,
+  encryptSessionRecoveryPayload,
+  decryptSessionRecoveryPayload,
 } from "./auth-tokens.js";
 
 /**
@@ -104,6 +106,7 @@ function isDuplicateEmailError(err) {
  * @returns {Promise<{ accessToken: string, refreshToken: string, session: import("mongoose").Document }>}
  */
 const ABSOLUTE_SESSION_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+const SESSION_ROTATION_RECOVERY_WINDOW_MS = 60 * 1000;
 
 async function prepareTokenPair(userId, gen = 0, absoluteExpiresAt = null) {
   const now = Date.now();
@@ -331,37 +334,27 @@ export async function login(payload) {
 /**
  * refresh(rawRefreshToken)
  *
- * Rotates a refresh token: atomically consumes the old Session and
- * issues a new one. Per the corrected implementation plan (Phase C),
- * this uses a SINGLE atomic `findOneAndDelete` with a compound filter
- * (`_id`, `userId`, `tokenHash`, `expiresAt: { $gt: now }`) rather than
- * a separate read followed by a separate delete — the two-step version
- * was rejected because it opens a failure window where the old session
- * could be deleted before the replacement is successfully created for
- * unrelated reasons (e.g. a transient DB error), losing the user's
- * session for no concurrency-related reason.
+ * Rotates a refresh token with bounded, idempotent recovery for ambiguous
+ * outcomes. The predecessor is validated, then an encrypted successor payload
+ * is claimed atomically on that predecessor. The successor Session is
+ * persisted idempotently from that payload before credentials are returned.
  *
- * The single-use guarantee (L14a, locked): under two simultaneous
- * refresh calls with the same token, MongoDB's atomicity on
- * findOneAndDelete guarantees only one of them observes a non-null
- * result — reusing the same class of guarantee issue.service.js's
- * conditional findOneAndUpdate already relies on, not a newly-invented
- * concurrency strategy.
+ * This ordering closes the delete-then-create failure window: if the process
+ * or response fails after the claim, a retry within 60 seconds decrypts the
+ * same successor and completes persistence. Raw successor credentials are
+ * never stored in plaintext. AES-256-GCM uses the dedicated
+ * SESSION_RECOVERY_SECRET, independent from both JWT signing keys.
  *
- * One consequence, deliberate and documented in the plan: this single
- * compound-filter delete cannot distinguish "expired" from "wrong
- * user" from "already consumed by a concurrent request" — all three
- * collapse to the same `null` result and the same REFRESH_FAILED error
- * with a generic message. A more specific error would require a
- * second, non-atomic diagnostic read that this project has explicitly
- * declined to add.
+ * A TTL index removes the predecessor and encrypted recovery material after
+ * the recovery window. The explicit timestamp check remains the authorization
+ * boundary because MongoDB TTL cleanup is asynchronous.
  *
- * Phase F review correction: now also resolves and returns the User,
- * matching register()/login()'s response shape exactly — the route
- * layer needs `{ user }` in its response body, and the only source of
- * that data is a DB read (nothing earlier in this function's flow ever
- * had the full User document in memory, only its id). This is one
- * additional `findById`, not a duplicate of anything already done.
+ * Concurrent requests presenting the same predecessor converge on the same
+ * encrypted recovery payload and successor session. Account-state/version
+ * reservation remains conditional, with bounded retries for competing refresh
+ * reservations that do not represent a governance transition.
+ *
+ * Response contract remains { user, accessToken, refreshToken }.
  */
 export async function refresh(rawRefreshToken) {
   let decoded;
@@ -374,24 +367,82 @@ export async function refresh(rawRefreshToken) {
   const { sub, sid } = decoded;
   const tokenHash = hashRefreshToken(rawRefreshToken);
 
-  // Consume the presented session atomically before doing any further
-  // work. All outcomes for absent/expired/consumed sessions stay generic.
-  let consumed;
-  try {
-    consumed = await Session.findOneAndDelete({
-      _id: sid,
-      userId: sub,
-      tokenHash,
-      expiresAt: { $gt: new Date() },
-      $or: [
-        { absoluteExpiresAt: { $exists: false } },
-        { absoluteExpiresAt: { $gt: new Date() } },
-      ],
-    });
-  } catch {
-    throw refreshFailed("Refresh failed");
-  }
+  // Read the presented session without consuming it. Rotation is claimed
+  // below by atomically storing an encrypted, bounded recovery payload.
+  const consumed = await Session.findOne({
+    _id: sid,
+    userId: sub,
+    tokenHash,
+    expiresAt: { $gt: new Date() },
+    $or: [
+      { absoluteExpiresAt: { $exists: false } },
+      { absoluteExpiresAt: { $gt: new Date() } },
+    ],
+  }).select("+tokenHash +rotationRecovery +rotationRecoveryExpiresAt");
   if (!consumed) throw refreshFailed("Refresh failed");
+
+  const recoverRotation = async (session, user) => {
+    if (
+      !session.rotationRecovery ||
+      !session.rotationRecoveryExpiresAt ||
+      session.rotationRecoveryExpiresAt.getTime() <= Date.now()
+    ) {
+      throw refreshFailed("Refresh failed");
+    }
+    let payload;
+    try {
+      payload = decryptSessionRecoveryPayload(session.rotationRecovery);
+    } catch {
+      throw refreshFailed("Refresh failed");
+    }
+    if (
+      !payload?.session?._id ||
+      !payload?.refreshToken ||
+      !payload?.accessToken ||
+      payload.predecessor?.sid !== String(session._id) ||
+      payload.predecessor?.userId !== String(session.userId) ||
+      payload.predecessor?.tokenHash !== session.tokenHash
+    ) {
+      throw refreshFailed("Refresh failed");
+    }
+
+    // Recreate the successor idempotently. This covers a process crash after
+    // the recovery claim was persisted but before the successor Session save.
+    const successor = await Session.findOneAndUpdate(
+      { _id: payload.session._id },
+      { $setOnInsert: payload.session },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).select("+tokenHash");
+    if (!successor || successor.tokenHash !== payload.session.tokenHash) {
+      throw refreshFailed("Refresh failed");
+    }
+
+    return {
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken,
+    };
+  };
+
+  // A retry during the recovery window must return the exact same successor.
+  if (consumed.rotationRecovery) {
+    const existingUser = await User.findById(sub);
+    if (
+      !existingUser ||
+      ![ACCOUNT_STATES.ACTIVE, ACCOUNT_STATES.MUTED].includes(
+        existingUser.accountState ?? ACCOUNT_STATES.ACTIVE,
+      ) ||
+      (consumed.authGeneration ?? 0) !== (existingUser.authGeneration ?? 0)
+    ) {
+      throw refreshFailed("Refresh failed");
+    }
+    return recoverRotation(consumed, existingUser);
+  }
 
   const user = await User.findById(sub);
   if (!user) {
@@ -442,41 +493,83 @@ export async function refresh(rawRefreshToken) {
   // Atomic state/version reservation coordinates refresh issuance with
   // governance transitions. Every transition that changes accountState
   // must increment accountStateVersion in the same User update.
-  const version = latestUser.accountStateVersion ?? 0;
-  const reservation = await User.findOneAndUpdate(
-    {
-      _id: latestUser._id,
-      accountState: { $in: [ACCOUNT_STATES.ACTIVE, ACCOUNT_STATES.MUTED] },
-      accountStateVersion: version,
-    },
-    { $inc: { accountStateVersion: 1 } },
-    { new: true },
-  );
-  if (!reservation) {
-    const current = await User.findById(sub).select("accountState");
-    if (!current) {
-      await Session.deleteMany({ userId: sub });
+  let reservation;
+  let reservationCandidate = latestUser;
+  // A concurrent refresh can advance accountStateVersion without changing
+  // account eligibility. Retry the compare-and-swap against the new version;
+  // the session recovery claim below still guarantees a single successor.
+  for (let attempt = 0; attempt < 3 && !reservation; attempt += 1) {
+    const candidateState = reservationCandidate.accountState ?? ACCOUNT_STATES.ACTIVE;
+    if (candidateState !== ACCOUNT_STATES.ACTIVE && candidateState !== ACCOUNT_STATES.MUTED) {
+      await rejectBlockedState(candidateState);
+    }
+    if ((consumed.authGeneration ?? 0) !== (reservationCandidate.authGeneration ?? 0)) {
       throw refreshFailed("Refresh failed");
     }
-    await rejectBlockedState(current.accountState ?? ACCOUNT_STATES.ACTIVE);
-    throw refreshFailed("Refresh failed");
+    reservation = await User.findOneAndUpdate(
+      {
+        _id: reservationCandidate._id,
+        accountState: { $in: [ACCOUNT_STATES.ACTIVE, ACCOUNT_STATES.MUTED] },
+        accountStateVersion: reservationCandidate.accountStateVersion ?? 0,
+      },
+      { $inc: { accountStateVersion: 1 } },
+      { new: true },
+    );
+    if (!reservation) {
+      reservationCandidate = await User.findById(sub);
+      if (!reservationCandidate) {
+        await Session.deleteMany({ userId: sub });
+        throw refreshFailed("Refresh failed");
+      }
+    }
   }
+  if (!reservation) throw refreshFailed("Refresh failed");
 
-  const { accessToken, refreshToken: newRefreshToken } = await issueTokenPair(
+  const prepared = await prepareTokenPair(
     sub,
     reservation.authGeneration ?? 0,
     consumed.absoluteExpiresAt ?? new Date(Date.now() + ABSOLUTE_SESSION_LIFETIME_MS),
   );
-  return {
-    user: {
-      id: reservation._id,
-      name: reservation.name,
-      email: reservation.email,
-      role: reservation.role,
-    },
-    accessToken,
-    refreshToken: newRefreshToken,
+  const recoveryPayload = {
+    predecessor: { sid: String(sid), userId: String(sub), tokenHash },
+    accessToken: prepared.accessToken,
+    refreshToken: prepared.refreshToken,
+    session: prepared.session.toObject({ depopulate: true }),
   };
+  const encryptedRecovery = encryptSessionRecoveryPayload(recoveryPayload);
+  const recoveryExpiresAt = new Date(Date.now() + SESSION_ROTATION_RECOVERY_WINDOW_MS);
+
+  // Exactly one concurrent request wins the recovery claim. Losers load and
+  // reuse the winner's encrypted payload instead of issuing another successor.
+  let recoveryOwner = await Session.findOneAndUpdate(
+    {
+      _id: sid,
+      userId: sub,
+      tokenHash,
+      rotationRecovery: { $exists: false },
+      expiresAt: { $gt: new Date() },
+    },
+    {
+      $set: {
+        rotationRecovery: encryptedRecovery,
+        rotationRecoveryExpiresAt: recoveryExpiresAt,
+      },
+    },
+    { new: true },
+  ).select("+tokenHash +rotationRecovery +rotationRecoveryExpiresAt");
+
+  if (!recoveryOwner) {
+    recoveryOwner = await Session.findOne({
+      _id: sid,
+      userId: sub,
+      tokenHash,
+    }).select("+tokenHash +rotationRecovery +rotationRecoveryExpiresAt");
+  }
+  if (!recoveryOwner?.rotationRecovery) {
+    throw refreshFailed("Refresh failed");
+  }
+
+  return recoverRotation(recoveryOwner, reservation);
 }
 
 /**
@@ -523,7 +616,16 @@ export async function logout(rawRefreshToken) {
   }
 
   try {
-    await Session.deleteOne({ _id: sid });
+    const predecessor = await Session.findById(sid).select("+rotationRecovery");
+    let successorId;
+    if (predecessor?.rotationRecovery) {
+      try {
+        successorId = decryptSessionRecoveryPayload(predecessor.rotationRecovery)?.session?._id;
+      } catch {
+        // Decryption failure must not prevent invalidating the presented session.
+      }
+    }
+    await Session.deleteMany({ _id: { $in: [sid, ...(successorId ? [successorId] : [])] } });
   } catch {
     // A malformed sid inside an otherwise well-formed token (shouldn't
     // happen in practice, since this service is the only issuer of

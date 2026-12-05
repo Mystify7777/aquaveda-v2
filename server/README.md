@@ -78,8 +78,9 @@ TEST_MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_test   # optional: real Mon
 ALLOWED_ORIGINS=http://localhost:3000                        # exact origins trusted for CORS and state-changing requests
 JWT_ACCESS_SECRET=    # required; generate: openssl rand -base64 32
 JWT_REFRESH_SECRET=   # required; distinct from JWT_ACCESS_SECRET; generate: openssl rand -base64 32
+SESSION_RECOVERY_SECRET= # required; separate 32-byte key; generate: openssl rand -base64 32
 JWT_ACCESS_EXPIRES=15m
-JWT_REFRESH_EXPIRES=7d
+JWT_REFRESH_EXPIRES=30d
 FRONTEND_BASE_URL=http://localhost:3000
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
@@ -139,19 +140,26 @@ Environment variables are loaded and validated by `src/config/env.js`.
 `server.js` calls `validateStartupConfig()` at boot time, failing fast with
 descriptive errors before opening database connections or listening on ports:
 
-- **Missing configuration fails clearly:** `MONGO_URI`, `JWT_ACCESS_SECRET`,
-  and `JWT_REFRESH_SECRET` are required. Missing variables throw a startup
+- **Missing configuration fails clearly:** `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`,
+  and `SESSION_RECOVERY_SECRET` are required. Missing variables throw a startup
   error naming the exact missing variable.
 - **Cryptographic key separation:** `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`
   must never be identical strings. Reusing the same secret for both tokens is
   blocked at startup and point-of-use to prevent token confusion attacks.
+- **Session recovery key:** `SESSION_RECOVERY_SECRET` must decode from canonical
+  base64 to exactly 32 random bytes. Keep it independent from both JWT secrets,
+  stable across deployments, and identical on every running backend instance.
+  Rotating it makes recovery records created with the previous key unreadable
+  for their remaining 60-second recovery window; it does not invalidate normal
+  sessions after that window.
 - **Production security constraints (`NODE_ENV=production`):**
   - Secrets must be at least 32 characters in length (256-bit entropy).
   - Secrets must not contain predictable placeholder patterns (e.g. `test-`, `secret`, `changeme`).
   - `ALLOWED_ORIGINS` must be explicitly configured and must never contain the wildcard `*`.
-- **Token lifetimes:** `JWT_ACCESS_EXPIRES` and `JWT_REFRESH_EXPIRES` must be
-  valid durations (e.g. `15m`, `7d`), and the access token lifetime must be
-  strictly shorter than the refresh token lifetime (`JWT_ACCESS_EXPIRES < JWT_REFRESH_EXPIRES`).
+- **Token lifetimes:** `JWT_ACCESS_EXPIRES` is locked to `15m` because the
+  client refresh scheduler uses that same invariant. `JWT_REFRESH_EXPIRES` must
+  remain longer. If the access lifetime changes, update the client scheduler and
+  both sides' tests together.
 - **Database separation guards:** `connectDB()` defaults to `MONGO_URI`. The test
   helper explicitly passes `{ envVar: "TEST_MONGO_URI" }` and validates separation
   via `assertTestDatabaseSeparation()` — refusing to run tests if `TEST_MONGO_URI`

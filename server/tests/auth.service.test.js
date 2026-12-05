@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { User } from "../src/models/User.js";
 import { Session } from "../src/models/Session.js";
 import { register, login, refresh, logout } from "../src/services/auth.service.js";
-import { hashPassword, verifyPassword, verifyRefreshToken } from "../src/services/auth-tokens.js";
+import { hashPassword, verifyPassword, verifyRefreshToken, encryptSessionRecoveryPayload, decryptSessionRecoveryPayload } from "../src/services/auth-tokens.js";
 import { DomainErrorCode } from "../src/services/errors.js";
 import { setupTestDb, teardownTestDb, clearCollections } from "./helpers/testDb.js";
+
+process.env.SESSION_RECOVERY_SECRET ||= Buffer.from("aquaveda-session-recovery-test-key-32bytes!!").subarray(0, 32).toString("base64");
 
 before(setupTestDb);
 after(teardownTestDb);
@@ -166,8 +168,11 @@ describe("auth.service — refresh", () => {
 
     assert.notEqual(newDecoded.sid, oldDecoded.sid, "rotation should produce a new session id");
 
-    const oldSession = await Session.findById(oldDecoded.sid);
-    assert.equal(oldSession, null, "the old session should no longer exist after rotation");
+    const oldSession = await Session.findById(oldDecoded.sid).select("+rotationRecovery +rotationRecoveryExpiresAt");
+    assert.ok(oldSession, "the predecessor remains briefly for recovery");
+    assert.ok(oldSession.rotationRecovery, "the recovery payload must be stored encrypted");
+    assert.ok(oldSession.rotationRecoveryExpiresAt.getTime() > Date.now());
+    assert.equal(oldSession.rotationRecovery.includes(rotated.refreshToken), false, "plaintext successor token must not be stored");
 
     const newSession = await Session.findById(newDecoded.sid);
     assert.ok(newSession, "the new session should exist");
@@ -232,36 +237,52 @@ describe("auth.service — refresh", () => {
     );
   });
 
-  it("rejects reuse of an already-rotated (superseded) refresh token", async () => {
+  it("recovers when successor persistence fails after the encrypted rotation claim", async () => {
     const { refreshToken } = await register(registerPayload());
-    await refresh(refreshToken); // first use — legitimate rotation
-
-    await assert.rejects(
-      () => refresh(refreshToken), // second use of the SAME now-superseded token
-      (err) => {
-        assert.equal(err.code, DomainErrorCode.REFRESH_FAILED);
-        return true;
+    const predecessorId = verifyRefreshToken(refreshToken).sid;
+    const originalFindOneAndUpdate = Session.findOneAndUpdate;
+    let injected = false;
+    Session.findOneAndUpdate = function (filter, ...args) {
+      if (String(filter?._id) !== String(predecessorId) && !injected) {
+        injected = true;
+        return { select: () => Promise.reject(new Error("injected successor persistence failure")) };
       }
-    );
+      return originalFindOneAndUpdate.call(this, filter, ...args);
+    };
+
+    try {
+      await assert.rejects(() => refresh(refreshToken), /injected successor persistence failure/);
+    } finally {
+      Session.findOneAndUpdate = originalFindOneAndUpdate;
+    }
+
+    const predecessor = await Session.findById(predecessorId).select("+rotationRecovery");
+    assert.ok(predecessor?.rotationRecovery, "rotation claim must survive successor persistence failure");
+    const recovered = await refresh(refreshToken);
+    assert.ok(await Session.findById(verifyRefreshToken(recovered.refreshToken).sid));
   });
 
-  it("concurrency: two simultaneous refresh attempts with the identical refresh token — exactly one succeeds", async () => {
+  it("recovers the identical successor during the bounded recovery window and rejects after expiry", async () => {
     const { refreshToken } = await register(registerPayload());
+    const first = await refresh(refreshToken);
+    const retry = await refresh(refreshToken);
+    assert.equal(retry.refreshToken, first.refreshToken);
+    assert.equal(retry.accessToken, first.accessToken);
 
-    const results = await Promise.allSettled([refresh(refreshToken), refresh(refreshToken)]);
+    const oldSid = verifyRefreshToken(refreshToken).sid;
+    await Session.updateOne({ _id: oldSid }, { $set: { rotationRecoveryExpiresAt: new Date(Date.now() - 1) } });
+    await assert.rejects(() => refresh(refreshToken), { code: DomainErrorCode.REFRESH_FAILED });
+  });
 
-    const succeeded = results.filter((r) => r.status === "fulfilled");
-    const failed = results.filter((r) => r.status === "rejected");
-
-    assert.equal(succeeded.length, 1, "exactly one of the two concurrent refresh attempts should succeed");
-    assert.equal(failed.length, 1, "exactly one of the two concurrent refresh attempts should fail");
-    assert.equal(failed[0].reason.code, DomainErrorCode.REFRESH_FAILED);
-
-    // Confirm the "winner" produced a real, working new session — not
-    // just that the count of successes/failures was correct.
-    const newDecoded = verifyRefreshToken(succeeded[0].value.refreshToken);
-    const newSession = await Session.findById(newDecoded.sid);
-    assert.ok(newSession, "the winning refresh's new session should exist");
+  it("concurrency: simultaneous refresh attempts with the same token converge on one successor", async () => {
+    const { refreshToken } = await register(registerPayload());
+    const results = await Promise.all([refresh(refreshToken), refresh(refreshToken)]);
+    assert.equal(results.length, 2);
+    assert.equal(results[0].refreshToken, results[1].refreshToken);
+    assert.equal(results[0].accessToken, results[1].accessToken);
+    const successorId = verifyRefreshToken(results[0].refreshToken).sid;
+    assert.ok(await Session.findById(successorId));
+    assert.equal(await Session.countDocuments({ userId: (await User.findOne({ email: "test@example.com" }))._id }), 2);
   });
 });
 
@@ -282,6 +303,14 @@ describe("auth.service — logout", () => {
         return true;
       }
     );
+  });
+
+  it("revokes the successor too when logout arrives with the predecessor token during recovery", async () => {
+    const { refreshToken } = await register(registerPayload());
+    const rotated = await refresh(refreshToken);
+    const successorId = verifyRefreshToken(rotated.refreshToken).sid;
+    await logout(refreshToken);
+    assert.equal(await Session.findById(successorId), null);
   });
 
   it("is idempotent: logging out twice, an already-consumed token, a malformed token, or no token at all — none of these throw", async () => {
@@ -397,3 +426,21 @@ describe("auth-tokens — hashPassword/verifyPassword (exercised indirectly abov
     });
   });
 });
+
+
+describe("auth-tokens — encrypted session recovery", () => {
+  it("round-trips payloads and rejects ciphertext tampering", () => {
+    const encrypted = encryptSessionRecoveryPayload({ refreshToken: "opaque-token", session: { _id: "session-id" } });
+    expectRecoveryPayload(encrypted);
+    const [iv, tag, ciphertext] = encrypted.split(".");
+    const tamperedCiphertext = `${ciphertext[0] === "A" ? "B" : "A"}${ciphertext.slice(1)}`;
+    assert.throws(() => decryptSessionRecoveryPayload(`${iv}.${tag}.${tamperedCiphertext}`));
+  });
+});
+
+function expectRecoveryPayload(encrypted) {
+  assert.deepEqual(decryptSessionRecoveryPayload(encrypted), {
+    refreshToken: "opaque-token",
+    session: { _id: "session-id" },
+  });
+}

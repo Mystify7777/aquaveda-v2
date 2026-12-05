@@ -80,6 +80,7 @@ describe("resolveGeocoderConfig", () => {
       MONGO_URI: "mongodb://127.0.0.1:27017/x",
       JWT_ACCESS_SECRET: "a".repeat(40),
       JWT_REFRESH_SECRET: "b".repeat(40),
+      SESSION_RECOVERY_SECRET: Buffer.from("0123456789abcdef0123456789abcdef").toString("base64"),
     };
     assert.doesNotThrow(() => validateStartupConfig(env));
     assert.throws(() => validateStartupConfig({ ...env, GEOCODER_BASE_URL: "nonsense" }), /GEOCODER_BASE_URL/);
