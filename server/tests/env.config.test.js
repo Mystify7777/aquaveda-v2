@@ -6,6 +6,7 @@ import {
   getAccessSecret,
   getRefreshSecret,
   parseDurationToMs,
+  DEFAULT_ACCESS_TOKEN_EXPIRES,
   validateAuthConfig,
   validateStartupConfig,
   isSameMongoDatabase,
@@ -19,12 +20,14 @@ import {
 
 const VALID_ACCESS_SECRET = "secure-random-access-secret-32-chars-long";
 const VALID_REFRESH_SECRET = "secure-random-refresh-secret-32-chars-long";
+const VALID_RECOVERY_SECRET = Buffer.from("0123456789abcdef0123456789abcdef").toString("base64");
 
 function baseValidEnv(overrides = {}) {
   return {
     MONGO_URI: "mongodb://127.0.0.1:27017/aquaveda_v2_dev",
     JWT_ACCESS_SECRET: VALID_ACCESS_SECRET,
     JWT_REFRESH_SECRET: VALID_REFRESH_SECRET,
+    SESSION_RECOVERY_SECRET: VALID_RECOVERY_SECRET,
     JWT_ACCESS_EXPIRES: "15m",
     JWT_REFRESH_EXPIRES: "7d",
     COOKIE_SAME_SITE: "none",
@@ -92,6 +95,12 @@ describe("src/config/env.js — secret separation", () => {
   });
 });
 
+describe("access-token refresh scheduling invariant", () => {
+  it("keeps the client refresh schedule anchored to the server's 15-minute default", () => {
+    assert.equal(parseDurationToMs(DEFAULT_ACCESS_TOKEN_EXPIRES), 15 * 60_000);
+  });
+});
+
 describe("src/config/env.js — parseDurationToMs", () => {
   it("parses valid duration units correctly", () => {
     assert.equal(parseDurationToMs("10s"), 10_000);
@@ -151,6 +160,13 @@ describe("src/config/env.js — validateAuthConfig & validateStartupConfig", () 
     assert.throws(
       () => validateAuthConfig(baseValidEnv({ JWT_ACCESS_EXPIRES: "14d", JWT_REFRESH_EXPIRES: "7d" })),
       /JWT_ACCESS_EXPIRES \("14d"\) must be strictly shorter than JWT_REFRESH_EXPIRES \("7d"\)/
+    );
+  });
+
+  it("locks access-token expiry to the client refresh scheduler invariant", () => {
+    assert.throws(
+      () => validateAuthConfig(baseValidEnv({ JWT_ACCESS_EXPIRES: "10m", JWT_REFRESH_EXPIRES: "30d" })),
+      /JWT_ACCESS_EXPIRES is locked to 15m/,
     );
   });
 

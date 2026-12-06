@@ -351,12 +351,13 @@ describe("pre-suspension credentials and fresh sessions", () => {
     }
   });
 
-  it("refresh stays single-use and a session whose stored generation is not the user's current one is rejected", async () => {
+  it("refresh recovers the same successor and rejects a session whose stored generation is not current", async () => {
     const { admin, target } = await suspendedExpired();
     await liftSuspension(admin.actor, target.id);
     const fresh = await login({ email: target.email, password: PASSWORD });
     const rotated = await refresh(fresh.refreshToken);
-    await assert.rejects(() => refresh(fresh.refreshToken), { code: DomainErrorCode.REFRESH_FAILED }, "single-use unchanged");
+    const recovered = await refresh(fresh.refreshToken);
+    assert.equal(recovered.refreshToken, rotated.refreshToken, "ambiguous retry returns the same successor");
 
     await Session.collection.updateMany({ userId: objectId(target.id) }, { $set: { authGeneration: 5 } });
     await assert.rejects(() => refresh(rotated.refreshToken), { code: DomainErrorCode.REFRESH_FAILED }, "strict equality");

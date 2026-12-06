@@ -11,6 +11,9 @@ import { PasswordResetCredential } from "../../src/models/PasswordResetCredentia
 import { DiscussionReport } from "../../src/models/DiscussionReport.js";
 import { GovernanceEvent } from "../../src/models/GovernanceEvent.js";
 
+// Public test-only key for refresh-recovery coverage; deployments must provide their own.
+process.env.SESSION_RECOVERY_SECRET ||= "EkTyViZCpZ3VCAOjeNk2fhdeWlKmreTXY096Bir+zRQ=";
+
 /**
  * Test helper for service-layer tests.
  *

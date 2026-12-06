@@ -167,6 +167,12 @@ check("2g. Session has a real MongoDB TTL index on expiresAt (expireAfterSeconds
   );
 });
 
+check("2g-alt. Session rotation recovery records have a TTL index on rotationRecoveryExpiresAt", () => {
+  const entry = Session.schema.indexes().find(([fields]) => fields.rotationRecoveryExpiresAt === 1);
+  assert.ok(entry, "missing rotation recovery expiry index");
+  assert.equal(entry[1].expireAfterSeconds, 0, "recovery predecessor must be deleted at its bounded expiry");
+});
+
 check("2h. Password reset credentials have a real TTL index on expiresAt", () => {
   const expiresEntry = PasswordResetCredential.schema.indexes().find(([f]) => f.expiresAt === 1);
   assert.ok(expiresEntry, "missing password reset expiresAt index");
@@ -343,6 +349,11 @@ check("5b. passwordHash stripped from toJSON output even when present in memory"
 check("5c. Session.tokenHash path has select: false (Authentication milestone, L12)", () => {
   const path = Session.schema.path("tokenHash");
   assert.equal(path.options.select, false);
+});
+
+check("5c-alt. Session recovery ciphertext and expiry are excluded from default projections", () => {
+  assert.equal(Session.schema.path("rotationRecovery").options.select, false);
+  assert.equal(Session.schema.path("rotationRecoveryExpiresAt").options.select, false);
 });
 
 check("5d. Session has no plaintext refresh-token field anywhere (only a hash is ever stored)", () => {
@@ -713,10 +724,23 @@ check("8j. Exactly the expected models are registered (five domain models, Sessi
   );
 });
 
-check("8k. Session has exactly the expected top-level fields (Authentication milestone; authGeneration added by #219, optional, absent = 0)", () => {
-  const expected = ["userId", "tokenHash", "expiresAt", "authGeneration"].sort();
+check("8k. Session has exactly the expected top-level fields (Authentication milestone; authGeneration added by #219, absoluteExpiresAt by #291, rotation recovery by #291)", () => {
+  const expected = [
+    "userId",
+    "tokenHash",
+    "expiresAt",
+    "authGeneration",
+    "absoluteExpiresAt",
+    "rotationRecovery",
+    "rotationRecoveryExpiresAt",
+  ].sort();
+
   assert.deepEqual(topLevelFields(Session.schema), expected);
-  assert.equal(Session.schema.path("authGeneration").options.default, undefined, "absent on legacy and generation-0 sessions");
+  assert.equal(
+    Session.schema.path("authGeneration").options.default,
+    undefined,
+    "absent on legacy and generation-0 sessions",
+  );
 });
 
 check("8m. GovernanceEvent (#172): exact fields, all event-domain fields immutable (createdAt is generated metadata), no updatedAt, unique idempotency index", () => {

@@ -5,6 +5,7 @@ import {
   getRequiredEnv,
   getAccessSecret,
   getRefreshSecret,
+  getSessionRecoverySecret,
   parseDurationToMs,
   DEFAULT_ACCESS_TOKEN_EXPIRES,
   DEFAULT_REFRESH_TOKEN_EXPIRES,
@@ -391,4 +392,37 @@ export function verifyRefreshToken(token) {
  */
 export function hashRefreshToken(rawToken) {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+
+/**
+ * Encrypts a short-lived refresh-rotation recovery payload with a dedicated
+ * AES-256-GCM key. The JWT signing secrets are deliberately not reused.
+ */
+export function encryptSessionRecoveryPayload(payload) {
+  const key = getSessionRecoverySecret();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(JSON.stringify(payload), "utf8"),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return [iv, tag, ciphertext].map((part) => part.toString("base64url")).join(".");
+}
+
+/** Decrypts and authenticates a stored rotation-recovery payload. */
+export function decryptSessionRecoveryPayload(value) {
+  const key = getSessionRecoverySecret();
+  const [ivPart, tagPart, ciphertextPart, extra] = String(value).split(".");
+  if (!ivPart || !tagPart || !ciphertextPart || extra !== undefined) {
+    throw new Error("Malformed session recovery payload.");
+  }
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivPart, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagPart, "base64url"));
+  const plaintext = Buffer.concat([
+    decipher.update(Buffer.from(ciphertextPart, "base64url")),
+    decipher.final(),
+  ]);
+  return JSON.parse(plaintext.toString("utf8"));
 }
