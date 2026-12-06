@@ -18,6 +18,8 @@ export const BACKEND_ENV: Record<string, string> = {
   MONGO_URI: E2E_MONGO_URI,
   JWT_ACCESS_SECRET: "e2e-only-access-secret-not-for-production-0001",
   JWT_REFRESH_SECRET: "e2e-only-refresh-secret-not-for-production-0002",
+  SESSION_RECOVERY_SECRET:
+    process.env.SESSION_RECOVERY_SECRET ?? "EkTyViZCpZ3VCAOjeNk2fhdeWlKmreTXY096Bir+zRQ=",
   ALLOWED_ORIGINS: WEB_ORIGIN,
   COOKIE_SAME_SITE: "none",
   COOKIE_DOMAIN: "",

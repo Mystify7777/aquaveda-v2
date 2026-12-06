@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
@@ -14,6 +16,13 @@ const getCurrentUser = vi.fn();
 const refreshSession = vi.fn();
 const logoutRequest = vi.fn();
 const initializeAuthSessionWithRetry = vi.fn();
+const localStorageData = new Map<string, string>();
+const localStorageMock = {
+  clear: () => localStorageData.clear(),
+  getItem: (key: string) => localStorageData.get(key) ?? null,
+  removeItem: (key: string) => localStorageData.delete(key),
+  setItem: (key: string, value: string) => localStorageData.set(key, String(value)),
+};
 
 vi.mock("@/lib/api/auth", () => ({
   getCurrentUser: () => getCurrentUser(),
@@ -42,7 +51,11 @@ beforeEach(() => {
   refreshSession.mockReset();
   logoutRequest.mockReset();
   initializeAuthSessionWithRetry.mockReset();
-  window.localStorage.clear();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: localStorageMock,
+  });
+  localStorageMock.clear();
   initializeAuthSessionWithRetry.mockResolvedValue({ user: user("USER"), status: "authenticated" });
 });
 

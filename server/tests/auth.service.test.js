@@ -8,8 +8,6 @@ import { hashPassword, verifyPassword, verifyRefreshToken, encryptSessionRecover
 import { DomainErrorCode } from "../src/services/errors.js";
 import { setupTestDb, teardownTestDb, clearCollections } from "./helpers/testDb.js";
 
-process.env.SESSION_RECOVERY_SECRET ||= Buffer.from("aquaveda-session-recovery-test-key-32bytes!!").subarray(0, 32).toString("base64");
-
 before(setupTestDb);
 after(teardownTestDb);
 beforeEach(clearCollections);
