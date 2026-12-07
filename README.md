@@ -130,7 +130,7 @@ Then start the stack:
 docker compose up --build
 ```
 
-Open **https://localhost**. The frontend calls **https://api.localhost**. The Compose stack uses MongoDB 7 with a single-node `rs0` replica set; the backend waits for the replica-set initializer to finish and the primary to be writable. MongoDB data lives in the named `mongodb_data` volume.
+Open **https://localhost**. Browser API requests use **https://localhost:5443**; both origins share the localhost host, while remaining cross-origin due to the port. The Compose stack uses MongoDB 7 with a single-node `rs0` replica set; the backend waits for the replica-set initializer to finish and the primary to be writable. MongoDB data lives in the named `mongodb_data` volume.
 
 #### Trust local HTTPS (one-time per machine)
 
@@ -162,7 +162,9 @@ The first run initializes `rs0` idempotently. Later starts reuse the persisted r
 
 #### Local Admin provisioning
 
-The provisioning tool deliberately accepts only a loopback `MONGO_URI` whose database name ends in `_dev`. Do not point it at the Compose service hostname. For a Compose database, run the CLI inside the backend container with the one-off host-local provisioning configuration described in `server/README.md`; keep the existing fail-closed guard enabled. The application connection URI inside Compose remains `mongo:27017`; Admin provisioning's loopback guard means it requires a separately documented host-run URI and cannot be silently pointed at the Compose hostname.
+The provisioning tool deliberately accepts only a loopback `MONGO_URI` whose database name ends in `_dev`. Do not point it at the Compose service hostname. For a Compose database, run the existing provisioner on the host using the published MongoDB port and the host-loopback URI shown in `server/README.md`. This preserves the loopback and `_dev` checks; no guard bypass is needed.
+
+On Windows, `scripts/dev/compose-up.ps1` creates the ignored local environment files with fresh secrets, validates the Compose config, starts the stack, waits for `rs0`, and installs Caddy's local root certificate into the current-user trust store. Use a WSL2-backed clone (not a Windows-mounted `/mnt/c` or `C:\` workspace) for reliable bind-mount file watching. The script uses only the standard `localhost` hostname, so no `api.localhost` hosts-file entry is needed.
 
 #### Native development is unchanged
 
