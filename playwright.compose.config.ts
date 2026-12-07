@@ -9,6 +9,9 @@ import { WEB_ORIGIN } from "./e2e/env";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // This PR validates the containerized authentication boundary only. The
+  // broader public/governance suite is exercised by the regular CI workflow.
+  testMatch: ["auth-boundary.spec.ts"],
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
