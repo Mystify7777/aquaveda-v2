@@ -273,7 +273,7 @@ describe("Markdown headings and tables", () => {
 
   it("keeps escaped pipes inside one cell and splits only after even backslash runs", () => {
     const escaped = parseUserText(
-      "| Source | Method |\\n|---|---|\\n| Water \\| Irrigation | Field |",
+      "| Source | Method |\n|---|---|\n| Water \\| Irrigation | Field |",
     );
     expect(escaped).toMatchObject([{
       type: "table",
@@ -281,7 +281,7 @@ describe("Markdown headings and tables", () => {
     }]);
 
     const evenRun = parseUserText(
-      "| First | Second | Third |\\n|---|---|---|\\n| left\\\\| right | value |",
+      "| First | Second | Third |\n|---|---|---|\n| left\\\\| right | value |",
     );
     expect(evenRun).toMatchObject([{
       type: "table",
