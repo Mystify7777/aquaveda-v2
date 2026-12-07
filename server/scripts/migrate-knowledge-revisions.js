@@ -211,6 +211,28 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   if (summary.conflicted > 0) return { summary, backup: null, blocked: true };
   if (!apply) return { summary, backup: null, blocked: false };
 
+  // Re-read once more after preflight and before the backup/index/write phase.
+  // This does not replace the operator's required write pause, but narrows the
+  // gap and ensures every source still matches the preflight classification.
+  for await (const document of Knowledge.collection.find({}).sort({ _id: 1 })) {
+    const result = await preflightDocument(document);
+    const wasEligible = eligibleIds.has(String(document._id));
+    if ((wasEligible && result.state !== "eligible") || (!wasEligible && result.state !== "migrated")) {
+      summary.conflicted += 1;
+      await appendReport(reportFile, {
+        type: "preflight-drift",
+        id: String(document._id),
+        expected: wasEligible ? "eligible" : "migrated",
+        actual: result.state,
+        reason: result.reason ?? "source-changed-during-preflight",
+      });
+    }
+  }
+  if (summary.conflicted > 0) {
+    await appendReport(reportFile, { type: "preflight-aborted", summary: { ...summary } });
+    return { summary, backup: null, blocked: true };
+  }
+
   // Backup both source and destination collections before index or data writes.
   const backup = await createBackup(resolve(backupDir));
   await appendReport(reportFile, { type: "backup-complete", backup });
