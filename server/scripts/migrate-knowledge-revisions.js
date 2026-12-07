@@ -92,22 +92,6 @@ function sourceIdentityFilter(document) {
   return filter;
 }
 
-function exactFieldFilter(document, field) {
-  return Object.hasOwn(document, field) ? { [field]: document[field] } : { [field]: { $exists: false } };
-}
-
-function sourceIdentityFilter(document) {
-  const filter = {
-    _id: document._id, status: document.status,
-    publishedRevisionId: { $in: [null] }, pendingRevisionId: { $in: [null] },
-    latestRejectedRevisionId: { $in: [null] }, workingRevision: { $in: [null] },
-    revisionSequence: { $in: [null, 0] }, submissionLease: { $in: [null] },
-  };
-  for (const field of ["author", "title", "body", "category", "topics", "region", "regionKey", "updatedAt", "reviewHistory"]) {
-    Object.assign(filter, exactFieldFilter(document, field));
-  }
-  return filter;
-}
 
 async function writeExclusive(path, contents) {
   const handle = await open(path, "wx");
@@ -200,6 +184,7 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   }
   const summary = { mode: apply ? "apply" : "dry-run", scanned: 0, eligible: 0, alreadyMigrated: 0,
     insertedSnapshots: 0, reusedSnapshots: 0, attachedParents: 0, conflicted: 0, failed: 0 };
+  const eligibleIds = new Set();
   if (reportFile) {
     await mkdir(dirname(resolve(reportFile)), { recursive: true });
     await writeExclusive(resolve(reportFile), `${JSON.stringify({ type: "knowledge-revision-migration", startedAt: new Date().toISOString(), mode: summary.mode })}\n`);
@@ -211,9 +196,14 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   for await (const document of Knowledge.collection.find({}).sort({ _id: 1 })) {
     summary.scanned += 1;
     const result = await preflightDocument(document);
-    if (result.state === "eligible") summary.eligible += 1;
-    else if (result.state === "migrated") summary.alreadyMigrated += 1;
-    else summary.conflicted += 1;
+    if (result.state === "eligible") {
+      summary.eligible += 1;
+      eligibleIds.add(String(document._id));
+    } else if (result.state === "migrated") {
+      summary.alreadyMigrated += 1;
+    } else {
+      summary.conflicted += 1;
+    }
     await appendReport(reportFile, { type: "preflight-record", id: String(document._id), ...result, snapshot: undefined });
   }
   await appendReport(reportFile, { type: "preflight-complete", summary: { ...summary } });
@@ -229,16 +219,18 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   const batch = [];
   let secondPassEligible = 0;
   for await (const document of Knowledge.collection.find({}).sort({ _id: 1 })) {
+    const id = String(document._id);
+    if (!eligibleIds.has(id)) continue;
     const preflight = await preflightDocument(document);
     if (preflight.state === "migrated") {
-      summary.alreadyMigrated += 1;
       secondPassEligible += 1;
-      await appendReport(reportFile, { type: "record-already-migrated", id: String(document._id), phase: "apply-recheck" });
+      summary.alreadyMigrated += 1;
+      await appendReport(reportFile, { type: "record-already-migrated", id, phase: "apply-recheck" });
       continue;
     }
     if (preflight.state !== "eligible") {
       summary.conflicted += 1;
-      await appendReport(reportFile, { type: "record-conflict", id: String(document._id), reason: "source-changed-after-preflight" });
+      await appendReport(reportFile, { type: "record-conflict", id, reason: "source-changed-after-preflight" });
       break;
     }
     secondPassEligible += 1;
@@ -249,7 +241,9 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
     }
   }
   if (batch.length && summary.failed === 0 && summary.conflicted === 0) await applyBatch(batch, summary, reportFile);
-  const complete = summary.failed === 0 && summary.conflicted === 0 && secondPassEligible === summary.eligible && summary.attachedParents + summary.alreadyMigrated >= summary.scanned;
+  const complete = summary.failed === 0 && summary.conflicted === 0 &&
+    secondPassEligible === summary.eligible &&
+    summary.attachedParents + summary.alreadyMigrated === summary.scanned;
   const result = { summary, backup, blocked: !complete };
   await appendReport(reportFile, { type: complete ? "migration-complete" : "migration-stopped", completedAt: new Date().toISOString(), ...result });
   return result;
