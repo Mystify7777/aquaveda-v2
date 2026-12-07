@@ -269,6 +269,24 @@ describe("Markdown headings and tables", () => {
     expect(parse("| not | a table |")[0]).toEqual({ p: ["| not | a table |"] });
   });
 
+
+
+  it("keeps escaped pipes inside one cell, including even and odd backslash runs", () => {
+    const parsed = parseUserText(
+      "| Source | Method |\\n|---|---|\\n| Water \\| Irrigation | Field |",
+    );
+    expect(parsed).toMatchObject([{
+      type: "table",
+      rows: [[[{ type: "text", text: "Water | Irrigation" }], [{ type: "text", text: "Field" }]]],
+    }]);
+
+    // Two backslashes do not escape the delimiter; three do.
+    expect(parseUserText("| A | B |\\n|---|---|\\n| left\\\\| right | value |")[0]).toMatchObject({
+      type: "table",
+      rows: [[[{ type: "text", text: "left\\\\ " }], [{ type: "text", text: "right" }, { type: "text", text: "value" }]]],
+    });
+  });
+
   it("flattens table cells in card previews without exposing separator syntax", () => {
     expect(userTextPreview("| Name | Value |\n|---|---|\n| pH | 7.2 |")).toBe("Name Value pH 7.2");
   });
