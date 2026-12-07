@@ -205,6 +205,75 @@ test("mismatched orphan snapshot fails preflight closed without modifying parent
   assert.equal(existing.body, "Different immutable body");
 });
 
+test("draft with an unexpected submitted snapshot fails closed", async () => {
+  const doc = legacyKnowledge("draft");
+  await Knowledge.collection.insertOne({
+    ...doc,
+    revisionSequence: 1,
+    workingRevision: {
+      revisionNumber: 1,
+      editVersion: 0,
+      title: doc.title,
+      body: doc.body,
+      category: doc.category,
+      topics: doc.topics,
+      region: doc.region,
+      regionKey: doc.regionKey,
+    },
+  });
+  await KnowledgeRevision.collection.insertOne({
+    knowledgeId: doc._id,
+    revisionNumber: 1,
+    authorId: doc.author,
+    title: doc.title,
+    body: doc.body,
+    submittedAt: null,
+    submissionId: null,
+    legacySourceUpdatedAt: doc.updatedAt,
+    createdAt: new Date(),
+  });
+
+  const result = await migrateKnowledgeRevisions();
+  assert.equal(result.blocked, true);
+  assert.equal(result.summary.conflicted, 1);
+});
+
+test("submitted record with an unexpected working copy fails closed", async () => {
+  const doc = legacyKnowledge("approved");
+  const revisionId = new mongoose.Types.ObjectId();
+  await KnowledgeRevision.collection.insertOne({
+    _id: revisionId,
+    knowledgeId: doc._id,
+    revisionNumber: 1,
+    authorId: doc.author,
+    title: doc.title,
+    body: doc.body,
+    category: doc.category,
+    topics: doc.topics,
+    region: doc.region,
+    regionKey: doc.regionKey,
+    submittedAt: null,
+    submissionId: null,
+    legacySourceUpdatedAt: doc.updatedAt,
+    createdAt: new Date(),
+  });
+  await Knowledge.collection.insertOne({
+    ...doc,
+    revisionSequence: 1,
+    publishedRevisionId: revisionId,
+    workingRevision: {
+      revisionNumber: 2,
+      editVersion: 0,
+      title: "Unexpected working copy",
+      body: doc.body,
+    },
+  });
+
+  const result = await migrateKnowledgeRevisions();
+  assert.equal(result.blocked, true);
+  assert.equal(result.summary.conflicted, 1);
+});
+
 test("unknown legacy status fails closed", async () => {
   const doc = legacyKnowledge("unrecognized");
   await Knowledge.collection.insertOne(doc);
