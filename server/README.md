@@ -73,7 +73,7 @@ The server runtime environment configuration is defined in `server/.env` (git-ig
 ```env
 PORT=5000
 NODE_ENV=development
-MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev
+MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true
 TEST_MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_test   # optional: real MongoDB for `npm test`; if unset, in-memory MongoDB auto-starts
 ALLOWED_ORIGINS=http://localhost:3000                        # exact origins trusted for CORS and state-changing requests
 JWT_ACCESS_SECRET=    # required; generate: openssl rand -base64 32
@@ -183,7 +183,7 @@ To exercise governance locally:
 ```bash
 # server/.env (git-ignored) — never commit these values
 ALLOW_DEV_ADMIN_PROVISIONING=true
-MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev   # must be loopback AND end in _dev
+MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true   # must be loopback AND end in _dev
 ADMIN_BOOTSTRAP_EMAIL=admin@example.test
 ADMIN_BOOTSTRAP_PASSWORD=<choose a local password, min 8 chars>
 ADMIN_BOOTSTRAP_NAME=Local Admin                      # optional
@@ -249,7 +249,7 @@ The existing Admin provisioner remains unchanged and fail-closed. Run it **on th
 
 ```powershell
 $env:ALLOW_DEV_ADMIN_PROVISIONING = "true"
-$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true"
+$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true?replicaSet=rs0&directConnection=true"
 $env:ADMIN_BOOTSTRAP_EMAIL = "admin@example.test"
 $env:ADMIN_BOOTSTRAP_PASSWORD = "<choose a local password>"
 $env:ADMIN_BOOTSTRAP_NAME = "Local Admin"
