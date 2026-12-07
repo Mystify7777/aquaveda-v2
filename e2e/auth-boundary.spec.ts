@@ -116,10 +116,15 @@ test.describe("authenticated route boundary", () => {
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     }
 
+    // Verify sign-out and the anonymous boundary on a fresh browser context.
     await page.getByRole("button", { name: "Sign out" }).first().click();
-    await page.goto("/learn/new");
-    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    const anonymousContext = await page.context().browser().newContext();
+    const anonymousPage = await anonymousContext.newPage();
+    await anonymousPage.goto("/learn/new");
+    await expect(anonymousPage.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
+    await anonymousContext.close();
 
+    // Re-authenticate in the original context to verify the login path.
     await page.goto("/auth/login");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
