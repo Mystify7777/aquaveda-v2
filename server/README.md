@@ -226,3 +226,23 @@ command (Vitest plus root Node tests).
 - Auth middleware trusts JWT payload as `req.user` without a DB lookup
 - Two error-handling middlewares, only one wired
 - Wiki routes have no Zod validation (Issues/Comments did, Wiki didn't)
+
+## Docker Compose local development
+
+The repository-root README documents the full Compose flow. The Compose-only template is `server/.env.compose.example`; copy it to the git-ignored `server/.env.compose` and replace the three secret placeholders with independent values. Compose uses:
+
+```env
+MONGO_URI=mongodb://mongo:27017/aquaveda_v2_dev?replicaSet=rs0
+ALLOWED_ORIGINS=https://localhost
+COOKIE_SAME_SITE=none
+COOKIE_DOMAIN=
+FRONTEND_BASE_URL=https://localhost
+```
+
+The native `server/.env.example` remains separate. Its local MongoDB URI uses `127.0.0.1` with `replicaSet=rs0&directConnection=true` because the single-node replica set advertises `mongo:27017` for containers. `directConnection=true` prevents a host-native driver from attempting to resolve the Docker-only member hostname. Do not copy the Compose URI into a native `server/.env`.
+
+The backend container does not start until the `mongo-init` one-shot service has initialized `rs0` and observed a writable primary. The application still validates all secrets, cookie configuration, CORS origins and the database URI at startup; Compose does not bypass or weaken those checks.
+
+### Local Admin provisioning with Compose
+
+The existing Admin provisioner intentionally refuses non-loopback MongoDB hosts and any database that does not end in `_dev`. It must not be run against `mongodb://mongo:27017` from the host. For Compose, run the provisioner from inside the backend container with an explicit one-off environment overriding only `MONGO_URI` to a loopback URI that resolves inside that container is not possible because `127.0.0.1` refers to the backend container, not MongoDB. Therefore use a host-native MongoDB URI with `directConnection=true` and a local port-forward/proxy only when the guard can still verify a loopback host; do not bypass the guard or modify the provisioner to accept arbitrary service names. (A dedicated safe Compose provisioning path is not implemented by this issue unless a separate narrowly scoped guard-preserving design is added.)
