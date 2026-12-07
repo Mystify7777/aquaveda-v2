@@ -143,7 +143,7 @@ describe("consistent rendering across Issue and Knowledge surfaces", () => {
 
 
   it("keeps the shared heading hierarchy explicit for legacy Issue descriptions", () => {
-    const legacyDescription = "# Incident overview\\n## Cause\\n### Field observations";
+    const legacyDescription = "# Incident overview\n## Cause\n### Field observations";
     const { container } = render(<IssueDetail issue={issue(legacyDescription)} />);
     const headings = contentOf(container).querySelectorAll("h1, h2, h3, h4");
     expect([...headings].map((heading) => heading.tagName)).toEqual(["H2", "H2", "H3"]);
