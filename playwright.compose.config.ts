@@ -1,0 +1,24 @@
+import { defineConfig, devices } from "@playwright/test";
+
+import { WEB_ORIGIN } from "./e2e/env";
+
+/**
+ * Runs the existing real-browser auth and domain smoke tests against a running
+ * Docker Compose stack. Compose owns MongoDB, Express, Next dev and the local
+ * HTTPS proxy; Playwright only drives the host browser.
+ */
+export default defineConfig({
+  testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? [[ "github" ], [ "html", { open: "never" }]] : "list",
+  use: {
+    baseURL: WEB_ORIGIN,
+    ignoreHTTPSErrors: true, // Caddy's local CA is trusted explicitly in manual setup.
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium-compose", use: { ...devices["Desktop Chrome"] } }],
+});
