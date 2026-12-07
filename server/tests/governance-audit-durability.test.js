@@ -537,21 +537,22 @@ describe("duplicate delivery and idempotency-key handling", () => {
     assert.deepEqual(await outbox(target.id), []);
   });
 
-  it("recovery running CONCURRENTLY with the inline delivery still yields exactly one event (barrier, no sleeps)", async () => {
+  it("recovery running CONCURRENTLY with the inline delivery still yields exactly one event (deterministic barrier, no sleeps)", async () => {
     const { admin, target } = await setup("mute");
     let release;
     const gate = new Promise((r) => (release = r));
-    let first = true;
+    let markParked;
+    const parked = new Promise((r) => (markParked = r));
+    let recovering = false;
     governanceAuditTestHooks.beforeDelivery = async () => {
-      if (first) {
-        first = false;
-        await gate; // the inline attempt is held before inserting
-      }
+      if (recovering) return; // the recovery pass is never held
+      markParked(); // the inline attempt has reached the boundary: state + intent committed, nothing delivered
+      await gate;
     };
     const inline = OPS.mute.run(admin, target.id);
-    // wait until the transition is committed (intent present), then recover while the inline attempt is parked
-    for (let i = 0; i < 200 && (await outbox(target.id)).length === 0; i += 1) await new Promise((r) => setImmediate(r));
+    await parked; // deterministic: no polling, so recovery can never reach the hook before the inline attempt
     assert.equal((await outbox(target.id)).length, 1);
+    recovering = true;
     await recoverPendingGovernanceEvents();
     assert.equal((await eventsForKey(OPS.mute.key(target.id))).length, 1);
     release();

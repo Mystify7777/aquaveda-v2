@@ -17,6 +17,15 @@ const REASONS = [
   // ADR-0012 (#255): administrator targeting protection on account governance.
   "SELF_TARGET_PROHIBITED",
   "ADMIN_TARGET_PROTECTED",
+  // ADR-0015 (#176): suspension appeals. None reveals private content; each describes the caller's own request.
+  "ADMIN_APPEAL_NOT_APPLICABLE",
+  "NOT_SUSPENDED",
+  "SUSPENSION_ENDED",
+  "APPEAL_ALREADY_OPEN",
+  "APPEAL_LIMIT_REACHED",
+  "APPEAL_NOT_OPEN",
+  "ACTOR_NOT_ACTIVE_ADMIN",
+  "ACCOUNT_STATE_NOT_SUPPORTED",
 ];
 const ALLOWED = new Set(REASONS);
 

@@ -15,6 +15,16 @@ export function toAffectedUserGovernanceEvent(event) {
     action: event.action,
     occurredAt: event.occurredAt.toISOString(),
     safeReason: event.safeReason ?? null,
+    // ADR-0015: non-sensitive appeal facts only. Never the statement, decision note or remediation instructions.
+    ...appealFacts(event),
+  };
+}
+
+function appealFacts(event) {
+  if (event.action !== "APPEAL_RESOLVED") return {};
+  return {
+    outcome: event.outcome ?? null,
+    remediationRequested: typeof event.remediationRequested === "boolean" ? event.remediationRequested : null,
   };
 }
 
@@ -35,5 +45,6 @@ export function toAdminGovernanceEvent(event, actorsById = new Map()) {
     resultingState: event.resultingState,
     safeReason: event.safeReason ?? null,
     occurredAt: event.occurredAt.toISOString(),
+    ...appealFacts(event),
   };
 }

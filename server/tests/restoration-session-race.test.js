@@ -187,11 +187,15 @@ describe("concurrent expiry workers (G1, G5)", () => {
     await a.reached;
     await b.reached; // both workers read an expired suspension and are parked
 
+    // Which worker holds which gate depends on which of two CONCURRENT reads returns first (not guaranteed), so the
+    // test must not assume `first` holds gate `a`: whoever is released wins, the other resumes later and loses.
     a.release();
-    assert.deepEqual(await first, { lifted: true });
+    const winner = await Promise.race([first.then((r) => ({ r, which: "first" })), second.then((r) => ({ r, which: "second" }))]);
+    assert.deepEqual(winner.r, { lifted: true });
+    const loser = winner.which === "first" ? second : first;
     const fresh = await login({ email: target.email, password: PASSWORD });
     b.release();
-    assert.deepEqual(await second, { lifted: false });
+    assert.deepEqual(await loser, { lifted: false });
 
     assert.equal(await sessionCount(target.id), 1);
     await assertFreshSessionUsable(target, fresh.refreshToken);

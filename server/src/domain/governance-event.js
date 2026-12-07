@@ -37,6 +37,14 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
 
 export const ACTOR_TYPES = Object.freeze({ USER: "USER", SYSTEM: "SYSTEM" });
 
+/**
+ * Appeal resolution outcome (ADR-0015 §4): recorded on APPEAL_RESOLVED only.
+ * `remediationRequested` / `remediationInstructions` describe a NON-BLOCKING
+ * recorded expectation on an ACCEPTED outcome; nothing enforces them.
+ */
+export const APPEAL_OUTCOMES = Object.freeze({ ACCEPTED: "ACCEPTED", REJECTED: "REJECTED", WITHDRAWN: "WITHDRAWN" });
+export const REMEDIATION_INSTRUCTIONS_MAX_LENGTH = 2000;
+
 /** `previousState` / `resultingState` hold an account state or a role. */
 export const STATE_KINDS = Object.freeze({ ACCOUNT_STATE: "ACCOUNT_STATE", ROLE: "ROLE" });
 export const EXPERT_ROLE_STATES = Object.freeze(["EXPERT", "USER"]);
@@ -57,7 +65,14 @@ export const ACTION_SPECS = Object.freeze({
   MUTE_LIFTED: { kind: STATE_KINDS.ACCOUNT_STATE, previous: MUTED },
   HARD_SUSPEND: { kind: STATE_KINDS.ACCOUNT_STATE, resulting: HARD_SUSPENDED },
   SUSPENSION_LIFTED: { kind: STATE_KINDS.ACCOUNT_STATE, previous: HARD_SUSPENDED },
-  APPEAL_SUBMITTED: { kind: STATE_KINDS.ACCOUNT_STATE },
+  // ADR-0015 §4: a submission records the statement (required reason) and does not change state. The resolution's
+  // state pair depends on its `outcome` and is validated in `validateGovernanceEventInput`.
+  APPEAL_SUBMITTED: {
+    kind: STATE_KINDS.ACCOUNT_STATE,
+    previous: HARD_SUSPENDED,
+    resulting: HARD_SUSPENDED,
+    reasonRequired: true,
+  },
   APPEAL_RESOLVED: { kind: STATE_KINDS.ACCOUNT_STATE },
   ACCOUNT_DELETION_REQUESTED: { kind: STATE_KINDS.ACCOUNT_STATE, resulting: DELETION_PENDING },
   ACCOUNT_RECOVERED: { kind: STATE_KINDS.ACCOUNT_STATE, previous: DELETION_PENDING },
@@ -90,6 +105,45 @@ const isDate = (v) => v instanceof Date && !Number.isNaN(v.getTime());
 
 const stateValuesFor = (kind) =>
   kind === STATE_KINDS.ROLE ? EXPERT_ROLE_STATES : Object.values(ACCOUNT_STATES);
+
+const present = (v) => v !== undefined && v !== null;
+
+/** ADR-0015 §4 rules for `outcome` and the remediation fields. Pure; appends to `errors`. */
+function validateAppealFields(e, trimmedReason, errors) {
+  const isResolved = e.action === GOVERNANCE_ACTIONS.APPEAL_RESOLVED;
+  if (!isResolved) {
+    if (present(e.outcome)) errors.push("outcome is only valid on APPEAL_RESOLVED");
+  } else if (!Object.values(APPEAL_OUTCOMES).includes(e.outcome)) {
+    errors.push(`outcome must be one of ${Object.values(APPEAL_OUTCOMES).join(", ")}`);
+  } else {
+    const rejected = e.outcome === APPEAL_OUTCOMES.REJECTED;
+    const resulting = rejected ? HARD_SUSPENDED : ACCOUNT_STATES.ACTIVE;
+    if (e.previousState !== HARD_SUSPENDED || e.resultingState !== resulting) {
+      errors.push(`APPEAL_RESOLVED ${e.outcome} requires ${HARD_SUSPENDED} -> ${resulting}`);
+    }
+    if (rejected && !(typeof trimmedReason === "string" && trimmedReason.length > 0)) {
+      errors.push("APPEAL_RESOLVED REJECTED requires a reason (the decision note)");
+    }
+  }
+  const accepted = isResolved && e.outcome === APPEAL_OUTCOMES.ACCEPTED;
+  if (present(e.remediationRequested) && typeof e.remediationRequested !== "boolean") {
+    errors.push("remediationRequested must be a boolean");
+  }
+  const requested = e.remediationRequested === true;
+  if ((present(e.remediationRequested) || present(e.remediationInstructions)) && !accepted) {
+    errors.push("remediation fields are only valid on an ACCEPTED APPEAL_RESOLVED");
+  }
+  if (present(e.remediationInstructions)) {
+    const text = typeof e.remediationInstructions === "string" ? e.remediationInstructions.trim() : null;
+    if (!text) errors.push("remediationInstructions, when present, must be non-empty text");
+    else if (text.length > REMEDIATION_INSTRUCTIONS_MAX_LENGTH) {
+      errors.push(`remediationInstructions must be at most ${REMEDIATION_INSTRUCTIONS_MAX_LENGTH} characters`);
+    }
+    if (!requested) errors.push("remediationInstructions requires remediationRequested = true");
+  } else if (requested) {
+    errors.push("remediationRequested = true requires remediationInstructions");
+  }
+}
 
 /** Returns violations (empty = valid). Pure; accepts a plain object or document. */
 export function validateGovernanceEventInput(input) {
@@ -137,6 +191,7 @@ export function validateGovernanceEventInput(input) {
     errors.push(`reason must be at most ${REASON_MAX_LENGTH} characters`);
   }
 
+  validateAppealFields(e, reason, errors);
   if (e.safeReason !== undefined && e.safeReason !== null) {
     const safe = typeof e.safeReason === "string" ? e.safeReason.trim() : e.safeReason;
     if (typeof safe !== "string" || safe.length === 0) {
@@ -184,5 +239,11 @@ export function canonicalEventContent(e) {
     reason: typeof e.reason === "string" ? e.reason.trim() || null : null,
     safeReason: typeof e.safeReason === "string" ? e.safeReason.trim() || null : null,
     references: (e.references ?? []).map((r) => [String(r.type), String(r.id)]),
+    // ADR-0015 §4: part of the logical event, so a same-key event that differs here is a conflict (poison).
+    // Absent on both sides (legacy events/intents) normalizes to null, so those still compare equal.
+    outcome: norm(e.outcome),
+    remediationRequested: typeof e.remediationRequested === "boolean" ? e.remediationRequested : null,
+    remediationInstructions:
+      typeof e.remediationInstructions === "string" ? e.remediationInstructions.trim() || null : null,
   });
 }

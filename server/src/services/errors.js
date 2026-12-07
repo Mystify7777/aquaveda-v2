@@ -37,6 +37,9 @@ export const DomainErrorCode = Object.freeze({
   // VALIDATION_FAILED: the input is syntactically valid, it conflicts
   // with existing application state, which is a different kind of
   // failure than a shape/format problem
+  // A state transition could not be CONFIRMED because persistence failed or its outcome could not be established
+  // (ADR-0015 expiry semantics). Retryable; never a statement about the caller or the account.
+  SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   REFRESH_FAILED: "REFRESH_FAILED", // any reason a refresh attempt could
   // not produce a new token pair (malformed/tampered/expired refresh
   // JWT, session not found, session expired, wrong-user mismatch,
@@ -133,3 +136,6 @@ export const tooManyRequests = (message, details) =>
 
 export const geocoderUnavailable = (message, details) =>
   new DomainError(DomainErrorCode.GEOCODER_UNAVAILABLE, message, details);
+
+export const serviceUnavailable = (message, details) =>
+  new DomainError(DomainErrorCode.SERVICE_UNAVAILABLE, message, details);

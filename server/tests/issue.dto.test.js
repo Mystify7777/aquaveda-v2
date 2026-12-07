@@ -271,7 +271,21 @@ describe("failure envelope `reason` allowlist", () => {
 
   it("the allowlist is exactly the documented set and cannot be mutated", () => {
     assert.deepEqual([...CLIENT_SAFE_REASONS].sort(), [
-      "ADMIN_TARGET_PROTECTED", "GRANT_ALREADY_ACCEPTED", "GRANT_EXISTS", "GRANT_NOT_ACCEPTED", "NO_GRANT", "SELF_GRANT_NOT_PERMITTED", "SELF_TARGET_PROHIBITED",
+      "ACCOUNT_STATE_NOT_SUPPORTED",
+      "ACTOR_NOT_ACTIVE_ADMIN",
+      "ADMIN_APPEAL_NOT_APPLICABLE",
+      "ADMIN_TARGET_PROTECTED",
+      "APPEAL_ALREADY_OPEN",
+      "APPEAL_LIMIT_REACHED",
+      "APPEAL_NOT_OPEN",
+      "GRANT_ALREADY_ACCEPTED",
+      "GRANT_EXISTS",
+      "GRANT_NOT_ACCEPTED",
+      "NOT_SUSPENDED",
+      "NO_GRANT",
+      "SELF_GRANT_NOT_PERMITTED",
+      "SELF_TARGET_PROHIBITED",
+      "SUSPENSION_ENDED",
     ]);
     assert.ok(Object.isFrozen(CLIENT_SAFE_REASONS));
     assert.throws(() => CLIENT_SAFE_REASONS.push("INJECTED"), TypeError);

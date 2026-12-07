@@ -2,8 +2,8 @@
 
 ## Status
 
-**Proposed, revision 2 (2026-12-04), documentation only. Nothing here is implemented.** Revision 1 was reviewed and returned
-(five findings, all addressed below; see "Review disposition"). Decisions A-D are settled. Awaiting approval before acceptance.
+**Accepted (2026-12-04), revision 2.** Revision 1 was reviewed and returned (five findings, all addressed below; see
+"Review disposition"); revision 2 and its three corrections were approved. Decisions A-D and the actor-attribution decision are settled.
 Builds on ADR-0010 §8 (appeals are first-class governance records), ADR-0012 (Admin protection), ADR-0014 (durable audit outbox).
 Changes no existing governance policy.
 
@@ -87,9 +87,9 @@ the reset can occur (the event intent commits in the same write as the datum, AD
 **Actor convention (verified against the implementation).** `ACTOR_TYPES` is `USER | SYSTEM` only (`domain/governance-event.js`); `USER`
 requires an `actor` id, `SYSTEM` requires it absent; `OPERATOR` is reserved by ADR-0012 but not implemented. Existing Admin mute, suspend and
 lift events already use `actorType: USER` with `actor` = the Admin's user id (`account-governance.service.js`), and expiry lifts use `SYSTEM`.
-Appeal events follow that convention: **there is no `ADMIN` actor type**. "Performed by an Admin" is expressed by authorization (the
+Appeal events follow that convention: **there is no `ADMIN` actor type** (decided: not introduced). "Performed by an Admin" is expressed by authorization (the
 service requires `ADMIN` + `ACTIVE`, section 6) plus the actor id, exactly as for every other governance event. Introducing an `ADMIN`
-actor type would change the enum, schema, validator and every existing event's meaning, so it is **not** proposed here (see "Open points").
+actor type would change the enum, schema, validator and every existing event's meaning, so it is **not** proposed here (a separate ADR if an explicit actor-role distinction is ever needed).
 
 Every appeal event carries `references: [{ type: "APPEAL", id: appealId }]`. Keys (state does not change on submit/reject, F6):
 `APPEAL_SUBMITTED:<target>:<appealId>` and `APPEAL_RESOLVED:<target>:<appealId>` (one resolution per appeal; the outcome is part of the
@@ -252,12 +252,6 @@ Statement, decision note and remediation instructions are visible only to the ap
 | Review-2 corrections | (a) status after expiry returns the restored state + `WITHDRAWN` appeal, only submit/decide get `INVALID_STATE` (section 5); (b) actor attribution follows the real `USER`/`SYSTEM` enum and conventions (section 4); (c) queue extracts the `OPEN` entry before sorting, with a tie-breaker and an ordering proof; the index only locates candidates (section 6). |
 | Policy defaults / remediation naming | P1-P8 recorded as this ADR's decisions; `required` renamed `requested`, non-blocking (§2). |
 
-## Open points (not blocking acceptance of the rest)
-
-- **Actor attribution.** The requested `ADMIN` actor type does not exist in the implementation (section 4). Recommended: keep `USER` + the
-  Admin's id (existing convention, zero schema change). If an explicit role-level distinction in the audit trail is wanted, that is a
-  separate ADR (it would touch the enum, schema, validator, DTOs and every existing governance event), not part of #176.
-
 ## Consequences
 
 - Appeals work without weakening suspension: no suspended session exists; the only new pre-auth write surface is rate-limited with the login budget.
@@ -290,3 +284,45 @@ reviewer assignment/second review; SLA timers; restricted sessions; owner access
 ## References
 
 #176, #204; ADR-0006, 0007 (zero-match rule), 0010 (§8, §13, §14), 0012, 0014; GOV-L3/L4/L5/L8/L14, GOV-S8, GOV-D1-D10.
+
+## Implementation amendments (#176)
+
+Findings made while implementing against the real code; each corrects or sharpens the text above. The decisions are unchanged.
+
+1. **Review-queue index key (corrects section 6).** Measured on MongoDB 7: a partial index whose only key is `suspensionAppeals.submittedAt`
+   is **not chosen** for `{ "suspensionAppeals.status": "OPEN" }` (collection scan), because the planner cannot prove an equality on an array
+   path implies the partial filter. The shipped index is `user_open_appeal_queue = { "suspensionAppeals.status": 1, "suspensionAppeals.submittedAt": 1 }`,
+   partial on `status: "OPEN"`, which is used unhinted. It still only **locates** candidates; ordering is the in-pipeline extract-sort.
+2. **`accountState` is not a queue predicate (sharpens section 6).** An `OPEN` appeal exists only while the account is `HARD_SUSPENDED` (every write that
+   ends the suspension closes it in the same update; asserted by a test). Adding `accountState: HARD_SUSPENDED` made the planner prefer the broader
+   `account_state_changed` index, so the match relies on the invariant plus the effective-suspension predicate.
+3. **Admin history never shows private `reason` (corrects section 4, item 7).** The existing Admin projection has never exposed `reason` (private
+   reasons are not API-exposed). Admin and affected-user event projections add only `outcome` and `remediationRequested`. Statements, decision notes
+   and remediation instructions of the **current cycle** are Admin-readable through `GET /api/v1/accounts/:userId/appeals`; earlier cycles remain
+   preserved in `GovernanceEvent` (DB-level audit) like every other private reason. An Admin audit read of private event content is out of scope.
+4. **Access tokens ARE generation-bound (corrects an earlier note in this section, which wrongly said they carry no generation).** Since #207
+   every access token carries the user's credential generation as a signed `gen` claim (omitted when 0, so generation-0 tokens keep the legacy shape)
+   and `authMiddleware` honors a token only if `(claim ?? 0) === (user.authGeneration ?? 0)`, using the user document it already loads (no extra
+   lookup); a mismatch is "no actor". Accept bumps `authGeneration` exactly like an Admin lift or expiry, so **every pre-suspension access token and
+   refresh session is invalid at the instant the restoring write commits**, and the next login issues a token for the new generation (the fresh-session
+   guarantee of ADR-0010 §8). Verified end to end in `tests/access-token-generation.test.js` (older / future / missing / malformed claims, all three
+   restoration paths, all issuers, no alternate verifier). **Missing-claim policy:** absent means generation 0, so a claim-less token is honored only
+   while the user's generation is 0 and rejected once it was ever bumped; it cannot be forged (HS256 signature, `exp` required). No deployment impact:
+   the policy predates this work, nobody is forced to re-authenticate, and tokens issued before any restoration keep working until they expire.
+5. **Paired lift event.** `SUSPENSION_LIFTED` keeps the lifting Admin's private `reason` on an Admin lift; on accept it has none (the decision note
+   lives on `APPEAL_RESOLVED`). It carries the `APPEAL` reference whenever an appeal is involved.
+6. **Wiring.** Credential verification is extracted from `login()` as `verifyAccountCredentials` (one path). The login limiter is one exported instance in
+   `middleware/auth-limiters.js`. New client-safe `reason` values: `ADMIN_APPEAL_NOT_APPLICABLE`, `NOT_SUSPENDED`, `SUSPENSION_ENDED`,
+   `APPEAL_ALREADY_OPEN`, `APPEAL_LIMIT_REACHED`, `APPEAL_NOT_OPEN`, `ACTOR_NOT_ACTIVE_ADMIN`, `ACCOUNT_STATE_NOT_SUPPORTED`.
+7. **Test hardening found on the way.** Two pre-existing tests assumed an ordering the code does not guarantee (a #204 barrier test that could let
+   recovery take the "park" branch; a parked-worker test assuming which of two concurrent reads returns first). Both are now deterministic.
+8. **Expiry resolution has three explicit outcomes (refines section 5; fixes a swallowed failure).** `resolveEndedSuspension` used to catch every
+   error and report "no change", so the owner status read could return HTTP 200 with a stale suspended state and an `OPEN` appeal after a real
+   persistence failure. It now returns `resolved` (this call's conditional write committed) or `already_resolved` (a legitimate lost race, or nothing
+   to do, **confirmed by an authoritative re-read**), and otherwise throws `SERVICE_UNAVAILABLE` (new `DomainErrorCode`, HTTP 503, retryable) when the
+   write or the confirming re-read fails, or when the write keeps matching nothing while the suspension is still ended and in force (bounded to
+   `SUSPENSION_EXPIRY_ATTEMPTS = 3`). A zero-match is never an error by itself. Status, submit and both Admin decisions (including the zero-match
+   diagnosis) all call it and propagate the error, so they behave identically when they meet an ended suspension; status additionally refuses to
+   answer from a still-ended suspension. ADR-0014 is untouched: the transition and its intents are still one atomic write, and a delivery failure after a
+   committed expiry stays deferred and recoverable (the status read succeeds). The request-path and login-path expiry code (#207) keep their existing
+   fail-closed behavior (a failed persist leaves the account suspended / the request unauthenticated); they do not report status.

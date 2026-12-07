@@ -248,7 +248,7 @@ export async function register(payload) {
  * the response must never disclose which one occurred (locked security
  * posture, decision-register.md L3 / implementation-plan Phase I).
  */
-export async function login(payload) {
+export async function verifyAccountCredentials(payload) {
   const { password } = payload;
   const email = canonicalizeEmail(payload.email);
 
@@ -261,6 +261,13 @@ export async function login(payload) {
   if (!valid) {
     throw invalidCredentials("Invalid email or password");
   }
+  return user;
+}
+
+export async function login(payload) {
+  // Shared with the suspension-appeal endpoints (ADR-0015 §6): ONE credential-verification path, so they are not a
+  // new enumeration oracle. Account state is checked only after verification.
+  const user = await verifyAccountCredentials(payload);
 
   // Account state is checked after credential verification so the login
   // path never becomes an account-enumeration oracle. MUTED remains

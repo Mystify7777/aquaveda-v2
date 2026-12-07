@@ -65,6 +65,9 @@ const ERROR_STATUS_MAP = Object.freeze({
 
   // Geocoding (Issue #134): provider unavailable/not configured.
   [DomainErrorCode.GEOCODER_UNAVAILABLE]: 503,
+
+  // A transition could not be confirmed (ADR-0015): retryable, 503.
+  [DomainErrorCode.SERVICE_UNAVAILABLE]: 503,
 });
 
 /**

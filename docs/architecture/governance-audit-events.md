@@ -155,3 +155,13 @@ state (`governanceOutbox`, `select: false`, never serialized), delivers it idemp
 - A deterministic validation error in the event input now fails **before** the state write.
 - `recordTransitionEvent` is removed; use `stageTransitionEvent` / `settleTransitionEvent` (rules: ADR-0014).
   Operations: `docs/ops/governance-audit-recovery.md`.
+
+## Appeal events (ADR-0015, #176)
+
+`APPEAL_SUBMITTED` (`HARD_SUSPENDED -> HARD_SUSPENDED`, private `reason` = the statement, actor = the appellant) and `APPEAL_RESOLVED` with an
+`outcome`: `ACCEPTED` and `WITHDRAWN` are `HARD_SUSPENDED -> ACTIVE`, `REJECTED` is `HARD_SUSPENDED -> HARD_SUSPENDED` and requires the decision note
+as `reason`. `remediationRequested` / `remediationInstructions` are valid only on `ACCEPTED` (instructions iff requested). Actors follow the existing
+convention: `USER` + actor id (the appellant or the Admin), `SYSTEM` with no actor for expiry. Keys are `APPEAL_SUBMITTED:<target>:<appealId>` and
+`APPEAL_RESOLVED:<target>:<appealId>`; every restoration also emits `SUSPENSION_LIFTED`. The three new fields are part of the canonical content (a same-key
+event that differs in any of them is a poison conflict) and of the outbox entry. Admin and affected-user projections expose only `outcome` and
+`remediationRequested`; `reason` and `remediationInstructions` stay private.

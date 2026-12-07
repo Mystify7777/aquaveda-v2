@@ -20,6 +20,8 @@ import { expertApplicationRouter } from "./routes/expert-application.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { dashboardRouter } from "./routes/dashboard.routes.js";
 import { accountGovernanceRouter } from "./routes/account-governance.routes.js";
+import { suspensionAppealRouter } from "./routes/suspension-appeal.routes.js";
+import { appealReviewRouter } from "./routes/appeal-review.routes.js";
 import { sendError } from "./http/respond.js";
 
 /**
@@ -145,6 +147,12 @@ export function createApp() {
   // present, and a probe must never depend on MongoDB or on a cookie.
   app.use("/api/v1", healthRouter);
 
+  // Suspension-appeal appellant surface (#176, ADR-0015 §6). Mounted BEFORE authMiddleware ONLY because these routes
+  // authenticate independently (email + password on every request): they never read cookies or req.actorContext, so
+  // they cannot be affected by, or trigger, cookie-driven actor resolution (DB lookup, lazy expiry lift). A suspended
+  // account has no session by design. Pinned by tests/suspension-appeal.routes.test.js (order + cookies ignored).
+  app.use("/api/v1/suspension-appeals", suspensionAppealRouter);
+
   // Global actor resolution (Phase E/L6): every route, present and
   // future, receives req.actorContext (populated or null) before it
   // runs. This is the ONLY place actorContext is produced — routes
@@ -184,6 +192,8 @@ export function createApp() {
   app.use("/api/v1/dashboard", dashboardRouter);
   app.use("/api/v1/expert-application", expertApplicationRouter);
   app.use("/api/v1/accounts", accountGovernanceRouter);
+  // Admin appeal review queue (ADR-0015): behind accountStateMiddleware, so a suspended Admin is blocked here too.
+  app.use("/api/v1/appeals", appealReviewRouter);
 
   // No route matched. Conforms to the ApiResponse<T> envelope
   // (ROUTE-L6) via the same shared sendError used by every router —

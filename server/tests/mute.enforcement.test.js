@@ -131,6 +131,9 @@ const WRITE_ROUTES = [
   "POST /api/v1/accounts/:userId/mute/lift",
   "POST /api/v1/accounts/:userId/suspend",
   "POST /api/v1/accounts/:userId/suspend/lift",
+  // ADR-0015 (#176): Admin appeal decisions (behind the guard like every governance write; Admins cannot be muted).
+  "POST /api/v1/accounts/:userId/appeals/:appealId/accept",
+  "POST /api/v1/accounts/:userId/appeals/:appealId/reject",
 ];
 
 describe("MUTE service — mute / lift", () => {
