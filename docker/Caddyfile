@@ -1,0 +1,15 @@
+{
+  # Caddy's local CA provides trusted HTTPS origins for browser cookie auth.
+  # Trust the generated root certificate on the host before using the site.
+  local_certs
+}
+
+localhost {
+  tls internal
+  reverse_proxy web:3000
+}
+
+api.localhost {
+  tls internal
+  reverse_proxy backend:5000
+}
