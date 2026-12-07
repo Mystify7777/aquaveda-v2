@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /**
  * Renders user-authored text under the policy in `lib/content/user-text`.
  * Emits only React text nodes inside a fixed set of structural/emphasis
- * elements (h2–h4, p, ul, ol, li, strong, em, br) — never HTML from the
+ * elements (h2–h4, paragraphs, lists, tables and inline emphasis) — never HTML from the
  * content, so no markup, handler attributes or URLs are interpreted.
  * `dir="auto"` lets right-to-left text align and flow naturally per block.
  * Server-compatible (no client state).
@@ -57,15 +57,55 @@ export function UserText({ text, className }: { text: unknown; className?: strin
             </p>
           );
         }
-        const List = block.ordered ? "ol" : "ul";
+        if (block.type === "list") {
+          const List = block.ordered ? "ol" : "ul";
+          return (
+            <List key={index} className={cn("space-y-1 pl-5", block.ordered ? "list-decimal" : "list-disc")}>
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex} dir="auto">
+                  <Inlines parts={item} />
+                </li>
+              ))}
+            </List>
+          );
+        }
+
         return (
-          <List key={index} className={cn("space-y-1 pl-5", block.ordered ? "list-decimal" : "list-disc")}>
-            {block.items.map((item, itemIndex) => (
-              <li key={itemIndex} dir="auto">
-                <Inlines parts={item} />
-              </li>
-            ))}
-          </List>
+          <div key={index} className="w-full overflow-x-auto rounded-md border">
+            <table className="w-full min-w-max border-collapse text-left text-sm">
+              <thead className="bg-muted/50">
+                <tr>
+                  {block.headers.map((cell, cellIndex) => (
+                    <th
+                      key={cellIndex}
+                      scope="col"
+                      dir="auto"
+                      className="border-b px-3 py-2 font-semibold"
+                      style={{ textAlign: block.alignments[cellIndex] }}
+                    >
+                      <Inlines parts={cell} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row, rowIndex) => (
+                  <tr key={rowIndex} className="border-b last:border-0">
+                    {row.map((cell, cellIndex) => (
+                      <td
+                        key={cellIndex}
+                        dir="auto"
+                        className="px-3 py-2 align-top"
+                        style={{ textAlign: block.alignments[cellIndex] }}
+                      >
+                        <Inlines parts={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         );
       })}
     </div>

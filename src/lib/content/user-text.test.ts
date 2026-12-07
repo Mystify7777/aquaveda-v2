@@ -10,7 +10,8 @@ function view(blocks: TextBlock[]) {
   return blocks.map((b) => {
     if (b.type === "heading") return { h: b.level, t: show(b.content) };
     if (b.type === "paragraph") return { p: b.lines.map(show) };
-    return { [b.ordered ? "ol" : "ul"]: b.items.map(show) };
+    if (b.type === "list") return { [b.ordered ? "ol" : "ul"]: b.items.map(show) };
+    return { table: [b.headers.map(show), ...b.rows.map((row) => row.map(show))] };
   });
 }
 const parse = (s: unknown) => view(parseUserText(s));
@@ -45,25 +46,25 @@ describe("blocks", () => {
 });
 
 describe("headings", () => {
-  it("maps #, ##, ### to levels 2, 3, 4 (the page title owns h1)", () => {
+  it("maps legacy # and standard ## headings to h2, then ### to h3", () => {
     expect(parse("# Overview\n## Causes\n### Detail")).toEqual([
       { h: 2, t: "Overview" },
-      { h: 3, t: "Causes" },
-      { h: 4, t: "Detail" },
+      { h: 2, t: "Causes" },
+      { h: 3, t: "Detail" },
     ]);
   });
 
   it("ends the preceding paragraph and starts a new one without blank lines", () => {
     expect(parse("Intro\n## Causes\nBody text")).toEqual([
       { p: ["Intro"] },
-      { h: 3, t: "Causes" },
+      { h: 2, t: "Causes" },
       { p: ["Body text"] },
     ]);
   });
 
   it("supports non-Latin heading text (Devanagari, Arabic, Hebrew)", () => {
     expect(parse("# पानी की समस्या")).toEqual([{ h: 2, t: "पानी की समस्या" }]);
-    expect(parse("## مشكلة المياه")).toEqual([{ h: 3, t: "مشكلة المياه" }]);
+    expect(parse("## مشكلة المياه")).toEqual([{ h: 2, t: "مشكلة المياه" }]);
     expect(parse("# בעיית מים")).toEqual([{ h: 2, t: "בעיית מים" }]);
   });
 
@@ -238,5 +239,37 @@ describe("userTextPreview", () => {
     expect(userTextPreview("#1 priority *")).toBe("#1 priority *");
     expect(userTextPreview("  ")).toBe("");
     expect(userTextPreview(undefined)).toBe("");
+  });
+});
+
+
+describe("Markdown headings and tables", () => {
+  it("maps ## headings to h2 and retains deeper supported heading levels", () => {
+    expect(parse("## Heading 2\n### Heading 3")).toEqual([
+      { h: 2, t: "Heading 2" },
+      { h: 3, t: "Heading 3" },
+    ]);
+  });
+
+  it("parses multi-row tables and preserves alignment and inline formatting", () => {
+    expect(parseUserText(
+      "| Topic | Status | Owner |\n|:---|:---:|---:|\n| Water quality | **Ready** | Team A |\n| Irrigation | Planned | Team B |",
+    )).toMatchObject([{
+      type: "table",
+      headers: [[{ text: "Topic" }], [{ text: "Status" }], [{ text: "Owner" }]],
+      rows: [
+        [[{ text: "Water quality" }], [{ type: "strong", text: "Ready" }], [{ text: "Team A" }]],
+        [[{ text: "Irrigation" }], [{ text: "Planned" }], [{ text: "Team B" }]],
+      ],
+      alignments: ["left", "center", "right"],
+    }]);
+  });
+
+  it("keeps pipe-delimited text literal without a valid separator row", () => {
+    expect(parse("| not | a table |")[0]).toEqual({ p: ["| not | a table |"] });
+  });
+
+  it("flattens table cells in card previews without exposing separator syntax", () => {
+    expect(userTextPreview("| Name | Value |\n|---|---|\n| pH | 7.2 |")).toBe("Name Value pH 7.2");
   });
 });
