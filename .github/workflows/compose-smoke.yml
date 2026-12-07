@@ -41,6 +41,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
+      - name: Install backend fixture-seeding dependencies
+        run: npm ci --prefix server
+
       - name: Create throwaway Compose environment
         shell: bash
         run: |
