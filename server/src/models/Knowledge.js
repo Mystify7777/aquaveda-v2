@@ -33,9 +33,9 @@ const workingRevisionSchema = new Schema(
     title: { type: String, required: true },
     body: { type: String, required: true },
     category: { type: String, default: undefined },
-    topics: { type: [String], default: undefined },
-    region: { type: String, default: undefined },
-    regionKey: { type: String, default: undefined },
+    topics: { type: [String], default: [] },
+    region: { type: String, default: "" },
+    regionKey: { type: String, default: "" },
   },
   { _id: false, id: false },
 );
