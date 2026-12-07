@@ -115,7 +115,7 @@ describe("KnowledgeCard taxonomy navigation", () => {
     expect(screen.queryByRole("link", { name: "Retired Topic" })).not.toBeInTheDocument();
   });
 
-  it("shows at most three Topic links and reports the remaining count", () => {
+  it("shows at most two Topic links and reports the remaining count", () => {
     render(
       <KnowledgeCard
         article={article({
@@ -133,9 +133,9 @@ describe("KnowledgeCard taxonomy navigation", () => {
 
     expect(screen.getByRole("link", { name: "Water Reuse" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Efficient Irrigation" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Rainwater Harvesting" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Rainwater Harvesting" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Groundwater" })).not.toBeInTheDocument();
-    expect(screen.getByText("+1")).toHaveAttribute("aria-label", "1 more topics");
+    expect(screen.getByText("+2")).toHaveAttribute("aria-label", "2 more topics");
   });
 
   it("renders validly when taxonomy is missing or empty", () => {
@@ -149,5 +149,44 @@ describe("KnowledgeCard taxonomy navigation", () => {
 
     expect(screen.getByRole("link", { name: "Water article" })).toHaveAttribute("href", "/learn/k1");
     expect(screen.queryByLabelText("Article taxonomy")).not.toBeInTheDocument();
+  });
+});
+
+
+describe("KnowledgeCard consistent dimensions", () => {
+  it("keeps title, description, taxonomy and metadata in fixed layout slots", () => {
+    const { container } = render(
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2">
+        <div className="h-full">
+          <KnowledgeCard article={article()} />
+        </div>
+        <div className="h-full">
+          <KnowledgeCard
+            article={article({
+              _id: "k2",
+              title: "A very long article title that should be clamped before it changes the card dimensions",
+              body: Array.from({ length: 12 }, () => "A long description sentence for the Knowledge card preview.").join(" "),
+              topics: [
+                { slug: "water_reuse", displayName: "Water Reuse" },
+                { slug: "efficient_irrigation", displayName: "Efficient Irrigation" },
+                { slug: "rainwater_harvesting", displayName: "Rainwater Harvesting" },
+                { slug: "groundwater", displayName: "Groundwater" },
+              ],
+            })}
+          />
+        </div>
+      </div>,
+    );
+
+    const cards = [...container.querySelectorAll(".rounded-xl")];
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toHaveClass("h-full", "min-h-96", "flex", "flex-col");
+      expect(card.querySelector("h2")).toHaveClass("line-clamp-2", "min-h-10");
+      expect(card.querySelector("p.line-clamp-3")).toHaveClass("min-h-[3.75rem]");
+      expect(card.querySelector('[aria-label="Article taxonomy"]')).toHaveClass("grid", "min-h-12", "grid-cols-2");
+      expect(card.querySelector("p.mt-auto")).toHaveClass("truncate");
+    }
+    expect(cards[0].className).toBe(cards[1].className);
   });
 });

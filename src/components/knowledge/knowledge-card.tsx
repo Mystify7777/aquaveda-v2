@@ -15,7 +15,7 @@ interface KnowledgeCardProps {
   taxonomy?: KnowledgeTaxonomyMetadata;
 }
 
-const MAX_VISIBLE_TOPICS = 3;
+const MAX_VISIBLE_TOPICS = 2;
 
 function taxonomyHref(
   state: LearnQueryState,
@@ -36,9 +36,9 @@ export function KnowledgeCard({
   const hiddenTopicCount = Math.max(topics.length - visibleTopics.length, 0);
 
   return (
-    <Card className="hover:border-foreground/30 focus-within:border-foreground/30 transition-colors">
-      <CardHeader>
-        <CardTitle className="text-base">
+    <Card className="flex h-full min-h-96 flex-col transition-colors hover:border-foreground/30 focus-within:border-foreground/30">
+      <CardHeader className="min-h-24">
+        <CardTitle className="min-h-10 line-clamp-2 text-base leading-5">
           <Link
             href={`/learn/${article._id}`}
             className="focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2"
@@ -47,13 +47,13 @@ export function KnowledgeCard({
           </Link>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-muted-foreground line-clamp-3 text-sm">
+      <CardContent className="flex flex-1 flex-col gap-3">
+        <p className="text-muted-foreground min-h-[3.75rem] line-clamp-3 text-sm leading-5">
           {userTextPreview(article.body)}
         </p>
 
-        {(article.category || topics.length > 0) && (
-          <div className="flex flex-wrap items-center gap-2" aria-label="Article taxonomy">
+        {(article.category || topics.length > 0) ? (
+          <div className="grid min-h-12 grid-cols-2 content-start gap-2" aria-label="Article taxonomy">
             {article.category &&
               (learnState && activeCategories.has(article.category.slug) ? (
                 <Link
@@ -61,12 +61,12 @@ export function KnowledgeCard({
                     ...learnState.filters,
                     category: article.category.slug,
                   })}
-                  className="rounded-full border px-2.5 py-0.5 text-xs font-medium hover:border-foreground/50 focus-visible:ring-ring outline-none focus-visible:ring-2"
+                  className="max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs font-medium hover:border-foreground/50 focus-visible:ring-ring outline-none focus-visible:ring-2"
                 >
                   {article.category.displayName}
                 </Link>
               ) : (
-                <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                <span className="max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs font-medium">
                   {article.category.displayName}
                 </span>
               ))}
@@ -79,14 +79,14 @@ export function KnowledgeCard({
                     ...learnState.filters,
                     topic: [...new Set([...(learnState.filters.topic ?? []), topic.slug])],
                   })}
-                  className="text-muted-foreground hover:text-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium hover:border-foreground/50 focus-visible:ring-ring outline-none focus-visible:ring-2"
+                  className="text-muted-foreground hover:text-foreground max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs font-medium hover:border-foreground/50 focus-visible:ring-ring outline-none focus-visible:ring-2"
                 >
                   {topic.displayName}
                 </Link>
               ) : (
                 <span
                   key={topic.slug}
-                  className="text-muted-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                  className="text-muted-foreground max-w-full truncate rounded-full border px-2.5 py-0.5 text-xs font-medium"
                 >
                   {topic.displayName}
                 </span>
@@ -95,16 +95,21 @@ export function KnowledgeCard({
 
             {hiddenTopicCount > 0 && (
               <span
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground max-w-full truncate text-xs"
                 aria-label={`${hiddenTopicCount} more topics`}
               >
                 +{hiddenTopicCount}
               </span>
             )}
           </div>
+        ) : (
+          <div aria-hidden="true" className="min-h-12" />
         )}
 
-        <p className="text-muted-foreground text-xs">
+        <p
+          className="text-muted-foreground mt-auto truncate pt-2 text-xs"
+          title={"By " + article.author.name + " · " + formatDate(article.createdAt)}
+        >
           By {article.author.name} · <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
         </p>
       </CardContent>
