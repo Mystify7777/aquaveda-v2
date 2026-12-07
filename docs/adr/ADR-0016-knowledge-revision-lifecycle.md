@@ -204,3 +204,28 @@ The implementation must cover all scenarios listed in Issue #290, including owne
 - ADR-0006: Conditional state-conditioned atomic lifecycle transitions.
 - ADR-0011: Learn taxonomy and faceted discovery.
 - Issue #290: Author edits and versioned revisions after review.
+
+
+## Accepted operational defaults and migration procedure
+
+The implementation uses the following initial operational defaults, locked by the Issue #290 authorization:
+
+- Maximum submission lease lifetime: **15 minutes**. The server sets and enforces this bound; a browser timeout is not an enforcement mechanism.
+- Orphan-collector grace period: **24 hours after the lease expiry**, with an additional **5-minute clock-skew allowance**. A snapshot is not collector-eligible until `createdAt < now - 24h - 5m` and no matching active lease or parent reference exists. The grace interval exceeds the maximum 15-minute attempt lifetime.
+- Cleanup cadence: **hourly**, bounded batches, non-overlapping per process, idempotent, with metrics/logging for candidate, deleted, referenced, leased and failed counts. Recheck exact _id references immediately before deletion.
+- Client-generated submission idempotency: client creates a UUID before the first logical submission request and durably persists it until the result is known. The same UUID is reused across retries of that submission, including after reload; a new logical submission receives a new UUID. Server stores the UUID with the immutable snapshot and scopes it to the article/author submission context.
+
+### Additive, resumable migration
+
+The migration is a separate operator-run command, not application startup work. It must:
+
+1. Require an explicit target database URI and a preflight/dry-run. Applying requires a successful backup artifact and explicit maintenance-window acknowledgement.
+2. Create/verify the unique `(knowledgeId, revisionNumber)` index before migrating any Knowledge document.
+3. Preserve every legacy Knowledge field, top-level publication projection, status, and reviewHistory entry byte-for-byte at the application value level. Do not rewrite taxonomy, region metadata, body formatting, asset references, or review decisions.
+4. Insert version-1 immutable snapshots using the exact source values and a provenance record. Legacy `submittedAt` is null unless an independently authoritative submission timestamp exists; `updatedAt` is recorded only as `legacySourceUpdatedAt`. Legacy snapshots have no fabricated client idempotency UUID.
+5. Attach the correct parent pointer (approved → publishedRevisionId, pending_review → pendingRevisionId, rejected → latestRejectedRevisionId, draft → workingRevision) with a conditional update. No status or public-content change is permitted.
+6. Process deterministic bounded batches, record per-record results/conflicts, and resume by re-reading source plus existing snapshot. Existing duplicate keys are reused only after a complete immutable-content/provenance comparison. Mismatches fail closed and require operator action; never overwrite a conflicting snapshot.
+7. Verify counts, pointer referential integrity, ownership, status-to-pointer mapping, reviewHistory preservation and duplicate conflicts before enabling revision-write routes. Public reads remain enabled during the maintenance pause; all author/reviewer Knowledge writes are paused for the migration window.
+8. Keep all existing fields and legacy workflow reads until a separate cleanup decision is approved.
+
+Backup must cover both the original Knowledge collection and the target KnowledgeRevision collection before writes. The backup manifest records database/collection names, UTC creation time, document counts and SHA-256 checksums for the exported Extended JSON files. A failed/incomplete backup blocks `--apply`. The run report is append-only per run and retained with the backup; reruns use a new run directory and never overwrite previous evidence.
