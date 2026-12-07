@@ -136,22 +136,35 @@ function markerOf(line: string): Marker {
 
 function tableCells(line: string): string[] | null {
   if (!line.includes("|")) return null;
-  const source = line.startsWith("|") ? line.slice(1) : line;
-  const normalized = source.endsWith("|") ? source.slice(0, -1) : source;
+
   const cells: string[] = [];
   let cell = "";
-  let escaped = false;
-  for (const character of normalized) {
-    if (character === "|" && !escaped) {
+  let consecutiveBackslashes = 0;
+  let trailingDelimiter = false;
+
+  for (const character of line) {
+    if (character === "|" && consecutiveBackslashes % 2 === 1) {
+      // An odd run escapes this pipe. Remove only its escape backslash;
+      // any preceding pairs remain literal content.
+      cell = cell.slice(0, -1) + "|";
+      trailingDelimiter = false;
+    } else if (character === "|") {
       cells.push(cell.trim());
       cell = "";
-      continue;
+      trailingDelimiter = true;
+    } else {
+      cell += character;
+      trailingDelimiter = false;
     }
-    cell += character;
-    if (character === "\\") escaped = !escaped;
-    else escaped = false;
+
+    consecutiveBackslashes = character === "\\" ? consecutiveBackslashes + 1 : 0;
   }
-  cells.push(cell.trim());
+
+  if (!trailingDelimiter) cells.push(cell.trim());
+  // Optional outer pipes create empty boundary cells; remove only those.
+  if (line.startsWith("|")) cells.shift();
+  if (trailingDelimiter) cells.pop();
+
   return cells.length >= 2 ? cells : null;
 }
 
