@@ -27,6 +27,7 @@ import mongoose from "mongoose";
 import { User } from "../src/models/User.js";
 import { Issue } from "../src/models/Issue.js";
 import { Knowledge } from "../src/models/Knowledge.js";
+import { KnowledgeRevision } from "../src/models/KnowledgeRevision.js";
 import { Comment } from "../src/models/Comment.js";
 import { Project } from "../src/models/Project.js";
 import { Session } from "../src/models/Session.js";
@@ -621,19 +622,40 @@ check("8b-5. Issue JSON serialization strips private remediation state but keeps
   assert.ok("remediation" in doc.toObject());
 });
 
-check("8c. Knowledge has exactly the expected top-level fields", () => {
+check("8c. Knowledge includes the ADR-0016 publication and working-revision fields", () => {
   const expected = [
-    "title",
-    "body",
-    "region",
-    "regionKey",
-    "category",
-    "topics",
-    "status",
-    "author",
-    "reviewHistory",
+    "title", "body", "region", "regionKey", "category", "topics", "status",
+    "author", "reviewHistory", "publishedRevisionId", "workingRevision",
+    "pendingRevisionId", "latestRejectedRevisionId", "revisionSequence",
+    "submissionLease",
   ].sort();
   assert.deepEqual(topLevelFields(Knowledge.schema), expected);
+  assert.equal(Knowledge.schema.path("workingRevision").schema.path("revisionNumber").isRequired, true);
+  assert.equal(Knowledge.schema.path("workingRevision").schema.path("editVersion").options.default, 0);
+  assert.equal(Knowledge.schema.path("submissionLease").schema.path("submissionId").isRequired, true);
+  assert.equal(Knowledge.schema.path("reviewHistory").schema.path("revisionId").options.immutable, true);
+  assert.equal(Knowledge.schema.path("reviewHistory").schema.path("revisionNumber").isRequired, undefined);
+});
+
+check("8c-revision. KnowledgeRevision has the immutable submitted snapshot fields and unique parent/revision index", () => {
+  assert.equal(KnowledgeRevision.modelName, "KnowledgeRevision");
+  const fields = [
+    "knowledgeId", "revisionNumber", "authorId", "title", "body", "category",
+    "topics", "region", "regionKey", "submittedAt", "submissionId",
+    "legacySourceUpdatedAt", "createdAt",
+  ].sort();
+  assert.deepEqual(topLevelFields(KnowledgeRevision.schema), fields);
+  for (const field of fields) {
+    assert.equal(KnowledgeRevision.schema.path(field).options.immutable, true, field);
+  }
+  assert.ok(
+    KnowledgeRevision.schema.indexes().some(([keys, options]) =>
+      keys.knowledgeId === 1 && keys.revisionNumber === 1 && options.unique === true
+    ),
+    "missing unique (knowledgeId, revisionNumber) index",
+  );
+  assert.equal(KnowledgeRevision.schema.options.timestamps, false);
+  assert.equal(KnowledgeRevision.schema.options.versionKey, false);
 });
 
 check("8c-1. Knowledge.category is an optional string for legacy migration compatibility", () => {
@@ -721,7 +743,7 @@ check("8j. Exactly the expected models are registered (five domain models, Sessi
   );
   assert.deepEqual(
     [...names].sort(),
-    ["Comment", "GovernanceEvent", "Issue", "Knowledge", "PasswordResetCredential", "Project", "Session", "User"].sort()
+    ["Comment", "GovernanceEvent", "Issue", "Knowledge", "KnowledgeRevision", "PasswordResetCredential", "Project", "Session", "User"].sort()
   );
 });
 
