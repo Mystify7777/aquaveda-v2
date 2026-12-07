@@ -238,29 +238,25 @@ test("rerunning after a completed migration is idempotent", async () => {
   assert.equal(after.publishedRevisionId.toString(), pointer);
 });
 
-test("apply preflight detects a source changed since the dry-run and writes nothing", async () => {
+test("apply detects parent changes after preflight and before backup/index/writes", async () => {
   const doc = legacyKnowledge("approved");
   await Knowledge.collection.insertOne(doc);
 
-  const dryRun = await migrateKnowledgeRevisions();
-  assert.equal(dryRun.blocked, false);
-  assert.equal(dryRun.summary.eligible, 1);
-
-  // Simulate a legacy workflow writer between the earlier operator dry-run
-  // and the final apply preflight. Apply must detect the mismatch and stop
-  // before taking a backup/index or writing a snapshot/pointer.
-  await Knowledge.collection.updateOne(
-    { _id: doc._id },
-    { $set: { body: "concurrent writer changed body" } },
-  );
-
-  const backupDir = path.join(backupRoot, "concurrent-change");
-  const reportFile = path.join(backupRoot, "concurrent-change.jsonl");
+  const backupDir = path.join(backupRoot, "mid-preflight-change");
+  const reportFile = path.join(backupRoot, "mid-preflight-change.jsonl");
   const result = await migrateKnowledgeRevisions({
     apply: true,
     backupDir,
     reportFile,
     confirmPause: true,
+    hooks: {
+      afterPreflight: async () => {
+        await Knowledge.collection.updateOne(
+          { _id: doc._id },
+          { $set: { body: "concurrent writer changed body" } },
+        );
+      },
+    },
   });
 
   assert.equal(result.blocked, true);
