@@ -397,7 +397,7 @@ check("7a. Issue.statusHistory subdocument has exactly the expected fields", () 
 
 check("7b. Knowledge.reviewHistory subdocument has exactly the expected fields", () => {
   const subSchema = Knowledge.schema.path("reviewHistory").schema;
-  const expected = ["_id", "decision", "reviewer", "feedback", "timestamp"].sort();
+  const expected = ["_id", "decision", "reviewer", "feedback", "timestamp", "revisionId", "revisionNumber"].sort();
   const actual = Object.keys(subSchema.paths).sort();
   assert.deepEqual(actual, expected, `got fields: ${actual.join(", ")}`);
 });
@@ -642,7 +642,7 @@ check("8c-revision. KnowledgeRevision has the immutable submitted snapshot field
   const fields = [
     "knowledgeId", "revisionNumber", "authorId", "title", "body", "category",
     "topics", "region", "regionKey", "submittedAt", "submissionId",
-    "legacySourceUpdatedAt", "createdAt",
+    "legacySourceUpdatedAt",
   ].sort();
   assert.deepEqual(topLevelFields(KnowledgeRevision.schema), fields);
   for (const field of fields) {
