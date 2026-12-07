@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed — pending review for Issue #290. No implementation is authorized by this proposal until the lifecycle and persistence decision is accepted.
+Accepted — approved for implementation under Issue #290.
 
 ## Context
 
@@ -12,7 +12,7 @@ Those decisions assume one mutable Knowledge document represents one submission.
 
 Issue #290 adds a stronger requirement: a reviewer must decide on an immutable submitted snapshot, while authors may continue to edit a separate working copy after a rejection. The persistence model must therefore distinguish stable article identity, published content, editable work, and submitted snapshots.
 
-## Decision proposed
+## Accepted decision
 
 Use the existing Knowledge document as the stable article aggregate and public projection. Keep its top-level content fields as the currently published snapshot once an article has been approved. Add one embedded editable working revision and pointers to immutable submitted revision snapshots stored in a dedicated KnowledgeRevision collection.
 
