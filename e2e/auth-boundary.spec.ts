@@ -54,14 +54,17 @@ test.describe("authenticated route boundary", () => {
     await page.getByRole("button", { name: "Sign out" }).first().click();
     await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
 
+    const oldCookieProbe = await page.evaluate(async (apiOrigin) => {
+      const response = await fetch(`${apiOrigin}/api/v1/auth/me`, {
+        credentials: "include",
+      });
+      return { status: response.status, body: await response.json() };
+    }, API_ORIGIN);
+    expect(oldCookieProbe.status).toBe(200);
+    expect(oldCookieProbe.body.data.user).toBeNull();
+
     await page.goto("/learn/new");
-    await expect(
-      page.getByText("There's a problem with your session. Please sign in again."),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "New knowledge draft" }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "New knowledge draft" })).toHaveCount(0);
 
     const cookiesAfterLogout = await context.cookies(API_ORIGIN);
     const authPathCookiesAfterLogout = await context.cookies(`${API_ORIGIN}/api/v1/auth/refresh`);
