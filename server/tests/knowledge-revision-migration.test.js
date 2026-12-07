@@ -237,3 +237,62 @@ test("rerunning after a completed migration is idempotent", async () => {
   const after = await Knowledge.collection.findOne({ _id: doc._id });
   assert.equal(after.publishedRevisionId.toString(), pointer);
 });
+
+test("parent changes after preflight are not overwritten", async () => {
+  const doc = legacyKnowledge("approved");
+  await Knowledge.collection.insertOne(doc);
+
+  const original = await Knowledge.collection.findOne({ _id: doc._id });
+  await Knowledge.collection.updateOne(
+    { _id: doc._id },
+    { $set: { body: "concurrent writer changed body" } },
+  );
+
+  // The dry-run preflight reports the legacy record as eligible. The apply
+  // pass always re-reads after the write pause, and its conditional parent
+  // filter must fail closed rather than overwrite the concurrent change.
+  const backupDir = path.join(backupRoot, "concurrent-change");
+  const reportFile = path.join(backupRoot, "concurrent-change.jsonl");
+  const result = await migrateKnowledgeRevisions({
+    apply: true,
+    backupDir,
+    reportFile,
+    confirmPause: true,
+  });
+
+  assert.equal(result.blocked, true);
+  assert.equal(result.summary.conflicted, 1);
+  assert.equal(await KnowledgeRevision.countDocuments({ knowledgeId: doc._id }), 0);
+  const current = await Knowledge.collection.findOne({ _id: doc._id });
+  assert.equal(current.body, "concurrent writer changed body");
+  assert.equal(current.publishedRevisionId ?? null, null);
+  assert.equal(current.status, original.status);
+});
+
+test("rejected and pending history are preserved without fabricated revision references", async () => {
+  const reviewer = new mongoose.Types.ObjectId();
+  const rejected = legacyKnowledge("rejected", {
+    reviewHistory: [
+      {
+        decision: "rejected",
+        reviewer,
+        feedback: "Please add source details.",
+        timestamp: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+  });
+  await Knowledge.collection.insertOne(rejected);
+  const result = await migrateKnowledgeRevisions({
+    apply: true,
+    backupDir: path.join(backupRoot, "history"),
+    reportFile: path.join(backupRoot, "history.jsonl"),
+    confirmPause: true,
+  });
+  assert.equal(result.blocked, false);
+  const updated = await Knowledge.collection.findOne({ _id: rejected._id });
+  assert.equal(updated.reviewHistory.length, 1);
+  assert.equal(updated.reviewHistory[0].decision, "rejected");
+  assert.equal(updated.reviewHistory[0].feedback, "Please add source details.");
+  assert.equal(updated.reviewHistory[0].revisionId ?? null, null);
+  assert.equal(updated.reviewHistory[0].revisionNumber ?? null, null);
+});
