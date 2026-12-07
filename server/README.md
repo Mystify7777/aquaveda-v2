@@ -249,7 +249,7 @@ The existing Admin provisioner remains unchanged and fail-closed. Run it **on th
 
 ```powershell
 $env:ALLOW_DEV_ADMIN_PROVISIONING = "true"
-$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true?replicaSet=rs0&directConnection=true"
+$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true"
 $env:ADMIN_BOOTSTRAP_EMAIL = "admin@example.test"
 $env:ADMIN_BOOTSTRAP_PASSWORD = "<choose a local password>"
 $env:ADMIN_BOOTSTRAP_NAME = "Local Admin"
