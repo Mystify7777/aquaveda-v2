@@ -9,8 +9,8 @@
  *
  *  Blocks (recognised by line shape, after whitespace normalization)
  *  - heading: `#`, `##` or `###`, one space, then text that STARTS WITH A LETTER
- *    → levels 2/3/4 (the page title owns h1). `#1 priority` (no space) and
- *    `# 5 houses` (digit first) stay literal.
+ *    → legacy `#` and standard `##` render as h2; `###` renders as h3.
+ *    `#1 priority` (no space) and `# 5 houses` (digit first) stay literal.
  *  - lists: two or more consecutive lines starting `- `, `* `, `•` (bulleted) or
  *    `1. ` / `1) ` (numbered; typed numbers ignored). A lone marker line stays
  *    literal.
@@ -36,9 +36,9 @@
  *  - Preserved: LRM/RLM/ALM marks (U+200E/200F/061C), ZWJ/ZWNJ (U+200D/200C:
  *    emoji sequences, Persian/Indic shaping) and all other Unicode text.
  *
- * Not supported: links, images, code, tables, HTML, nested formatting. Text is
- * only ever turned into React text nodes by the renderer, so markup-looking
- * input (`<script>`, `javascript:`) stays inert literal text.
+ * Tables: pipe-delimited headers, separator rows, body rows and optional
+ * left/center/right alignment markers are supported. Links, images, code, HTML
+ * and nested formatting are not. All cell content remains inert React text.
  */
 
 export type Inline =
@@ -49,7 +49,8 @@ export type Inline =
 export type TextBlock =
   | { type: "heading"; level: 2 | 3 | 4; content: Inline[] }
   | { type: "paragraph"; lines: Inline[][] }
-  | { type: "list"; ordered: boolean; items: Inline[][] };
+  | { type: "list"; ordered: boolean; items: Inline[][] }
+  | { type: "table"; headers: Inline[][]; rows: Inline[][][]; alignments: ("left" | "center" | "right")[] };
 
 // Tab (U+0009) is intentionally NOT here: it is whitespace, handled by SPACES.
 const REMOVED = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u202A-\u202E\u2066-\u2069\uFEFF]/g;
@@ -57,6 +58,7 @@ const SPACES = /[ \t\u00A0\u2000-\u200A\u202F\u205F\u3000]+/g;
 const BULLET = /^[-*•]\s+(\S.*)$/;
 const NUMBERED = /^\d{1,3}[.)]\s+(\S.*)$/;
 const HEADING = /^(#{1,3})\s+(\p{L}.*)$/u;
+const TABLE_SEPARATOR = /^:?-{3,}:?$/;
 const WORD = /[\p{L}\p{N}_]/u;
 const SPACE = /\s/;
 
@@ -132,6 +134,48 @@ function markerOf(line: string): Marker {
   return null;
 }
 
+function tableCells(line: string): string[] | null {
+  if (!line.includes("|")) return null;
+
+  const cells: string[] = [];
+  let cell = "";
+  let consecutiveBackslashes = 0;
+  let trailingDelimiter = false;
+
+  for (const character of line) {
+    if (character === "|" && consecutiveBackslashes % 2 === 1) {
+      // An odd run escapes this pipe. Remove only its escape backslash;
+      // any preceding pairs remain literal content.
+      cell = cell.slice(0, -1) + "|";
+      trailingDelimiter = false;
+    } else if (character === "|") {
+      cells.push(cell.trim());
+      cell = "";
+      trailingDelimiter = true;
+    } else {
+      cell += character;
+      trailingDelimiter = false;
+    }
+
+    consecutiveBackslashes = character === "\\" ? consecutiveBackslashes + 1 : 0;
+  }
+
+  if (!trailingDelimiter) cells.push(cell.trim());
+  // Optional outer pipes create empty boundary cells; remove only those.
+  if (line.startsWith("|")) cells.shift();
+
+  return cells.length >= 2 ? cells : null;
+}
+
+function tableAlignments(cells: string[]): ("left" | "center" | "right")[] | null {
+  if (cells.length < 2 || !cells.every((cell) => TABLE_SEPARATOR.test(cell))) return null;
+  return cells.map((cell) => {
+    if (cell.startsWith(":") && cell.endsWith(":")) return "center";
+    if (cell.endsWith(":")) return "right";
+    return "left";
+  });
+}
+
 export function parseUserText(input: unknown): TextBlock[] {
   if (typeof input !== "string") return [];
 
@@ -156,10 +200,33 @@ export function parseUserText(input: unknown): TextBlock[] {
       flushParagraph();
       blocks.push({
         type: "heading",
-        level: (heading[1].length + 1) as 2 | 3 | 4,
+        level: Math.max(2, heading[1].length) as 2 | 3 | 4,
         content: parseInline(heading[2]),
       });
       i++;
+      continue;
+    }
+
+    const headerCells = tableCells(line);
+    const separatorCells = i + 1 < lines.length ? tableCells(lines[i + 1]) : null;
+    const alignments = separatorCells ? tableAlignments(separatorCells) : null;
+    if (headerCells && alignments && headerCells.length === alignments.length) {
+      let j = i + 2;
+      const rows: string[][] = [];
+      while (j < lines.length) {
+        const cells = tableCells(lines[j]);
+        if (!cells || cells.length !== headerCells.length) break;
+        rows.push(cells);
+        j++;
+      }
+      flushParagraph();
+      blocks.push({
+        type: "table",
+        headers: headerCells.map(parseInline),
+        rows: rows.map((row) => row.map(parseInline)),
+        alignments,
+      });
+      i = j;
       continue;
     }
 
@@ -195,7 +262,8 @@ export function userTextPreview(input: unknown): string {
     .flatMap((block) => {
       if (block.type === "heading") return [inlineText(block.content)];
       if (block.type === "paragraph") return block.lines.map(inlineText);
-      return block.items.map(inlineText);
+      if (block.type === "list") return block.items.map(inlineText);
+      return [block.headers.map(inlineText).join(" "), ...block.rows.map((row) => row.map(inlineText).join(" "))];
     })
     .join(" ");
 }

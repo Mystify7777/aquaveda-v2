@@ -37,7 +37,7 @@ function workflow(body: string): WorkflowKnowledge {
 }
 
 const SAMPLE =
-  "# Overview\nIntro **line**\nsecond *line*\n\n## Steps\n- one\n- two\n\n1. first\n2. second";
+  "# Overview\nIntro **line**\nsecond *line*\n\n### Steps\n- one\n- two\n\n1. first\n2. second";
 
 /** Content region = everything the policy renders (first .space-y-3 block). */
 function contentOf(container: HTMLElement) {
@@ -66,9 +66,9 @@ describe("UserText", () => {
     }
   });
 
-  it("renders heading levels 2-4 and never an h1 (the page title owns it)", () => {
+  it("maps legacy and standard Markdown headings without introducing an h1", () => {
     const { container } = render(<UserText text={"# A\n## B\n### C"} />);
-    expect([...container.querySelectorAll("h1,h2,h3,h4")].map((h) => h.tagName)).toEqual(["H2", "H3", "H4"]);
+    expect([...container.querySelectorAll("h1,h2,h3,h4")].map((h) => h.tagName)).toEqual(["H2", "H2", "H3"]);
   });
 
   it("keeps legacy '#1 priority' and '*' text literal with no heading or emphasis elements", () => {
@@ -140,6 +140,20 @@ describe("consistent rendering across Issue and Knowledge surfaces", () => {
     expect(a.querySelectorAll("li")).toHaveLength(4);
   });
 
+
+
+  it("keeps the shared heading hierarchy explicit for legacy Issue descriptions", () => {
+    const legacyDescription = "# Incident overview\n## Cause\n### Field observations";
+    const { container } = render(<IssueDetail issue={issue(legacyDescription)} />);
+    const headings = contentOf(container).querySelectorAll("h1, h2, h3, h4");
+    expect([...headings].map((heading) => heading.tagName)).toEqual(["H2", "H2", "H3"]);
+    expect([...headings].map((heading) => heading.textContent)).toEqual([
+      "Incident overview",
+      "Cause",
+      "Field observations",
+    ]);
+  });
+
   it("hostile content is inert on every surface", () => {
     const evil = "<script>window.__pwned=1</script>\n\n- <img src=x onerror=window.__pwned=1>\n- [a](javascript:1)";
     for (const { container } of [
@@ -169,5 +183,29 @@ describe("consistent rendering across Issue and Knowledge surfaces", () => {
     ]) {
       expect(container).toHaveTextContent("No content provided.");
     }
+  });
+});
+
+
+describe("UserText Markdown headings and tables", () => {
+  it("renders ## headings as semantic h2 elements without Markdown markers", () => {
+    render(<UserText text="## Water Quality 2026" />);
+    expect(screen.getByRole("heading", { level: 2, name: "Water Quality 2026" })).toBeInTheDocument();
+    expect(screen.queryByText(/##/)).not.toBeInTheDocument();
+  });
+
+  it("renders table headers and body rows inside a horizontally scrollable container", () => {
+    const { container } = render(
+      <UserText text={"| Parameter | Value |\n|---|---:|\n| pH | 7.2 |\n| Turbidity | 1.4 NTU |"} />,
+    );
+    const table = screen.getByRole("table");
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Parameter", "Value"]);
+    expect(screen.getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "ParameterValue",
+      "pH7.2",
+      "Turbidity1.4 NTU",
+    ]);
+    expect(container.querySelector(".overflow-x-auto")).toContainElement(table);
+    expect(screen.queryByText(/\|---/)).not.toBeInTheDocument();
   });
 });
