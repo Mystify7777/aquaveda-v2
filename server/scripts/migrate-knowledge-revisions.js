@@ -179,7 +179,7 @@ async function preflightDocument(document) {
   return { state: "migrated" };
 }
 
-export async function migrateKnowledgeRevisions({ apply = false, backupDir = null, reportFile = null, confirmPause = false } = {}) {
+export async function migrateKnowledgeRevisions({ apply = false, backupDir = null, reportFile = null, confirmPause = false, hooks = {} } = {}) {
   if (apply && (!backupDir || !confirmPause || !reportFile)) {
     throw new Error("--apply requires --backup-dir, --report, and --confirm-knowledge-writes-paused.");
   }
@@ -208,6 +208,7 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
     await appendReport(reportFile, { type: "preflight-record", id: String(document._id), ...result, snapshot: undefined });
   }
   await appendReport(reportFile, { type: "preflight-complete", summary: { ...summary } });
+  await hooks.afterPreflight?.({ summary: { ...summary }, eligibleIds: new Set(eligibleIds) });
   if (summary.conflicted > 0) return { summary, backup: null, blocked: true };
   if (!apply) return { summary, backup: null, blocked: false };
 
