@@ -64,6 +64,7 @@ test.describe("authenticated route boundary", () => {
     expect(oldCookieProbe.body.data.user).toBeNull();
 
     await page.goto("/learn/new");
+    await expect(page.getByText("Sign in to continue with this contribution.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "New knowledge draft" })).toHaveCount(0);
 
     const cookiesAfterLogout = await context.cookies(API_ORIGIN);
