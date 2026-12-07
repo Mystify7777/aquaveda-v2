@@ -10,7 +10,9 @@ const PROTECTED_PAGES = [
 
 test.describe("authenticated route boundary", () => {
 
-  test("cross-origin cookie session is accepted on login and cleared on logout", async ({ page, context }) => {
+  test("cross-origin cookie session is accepted on login and cleared on logout", async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const page = await context.newPage();
     const email = `e2e-cookie-${randomUUID()}@example.test`;
     const password = "e2e-Passw0rd!-long-enough";
 
@@ -65,7 +67,11 @@ test.describe("authenticated route boundary", () => {
     const authPathCookiesAfterLogout = await context.cookies(`${API_ORIGIN}/api/v1/auth/refresh`);
     expect(cookiesAfterLogout.some((cookie) => cookie.name === "access_token")).toBeFalsy();
     expect(authPathCookiesAfterLogout.some((cookie) => cookie.name === "refresh_token")).toBeFalsy();
-  });  test("anonymous users are gated on canonical protected URLs", async ({ page }) => {
+    await context.close();
+  });
+
+
+  test("anonymous users are gated on canonical protected URLs", async ({ page }) => {
     for (const [path, heading] of PROTECTED_PAGES) {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -119,6 +125,4 @@ test.describe("authenticated route boundary", () => {
     await page.goto("/learn/new");
     await expect(page.getByRole("heading", { level: 1, name: "New knowledge draft" })).toBeVisible();
   });
-
-
 });
