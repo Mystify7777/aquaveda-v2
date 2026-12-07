@@ -173,7 +173,8 @@ async function preflightDocument(document) {
   if (!revision || String(revision.knowledgeId) !== String(document._id) || revision.revisionNumber !== 1) {
     return { state: "conflict", reason: "revision-pointer-target-missing-or-mismatched" };
   }
-  const mismatches = compareSnapshot(revision, snapshot);
+  const expectedSnapshot = snapshotFromLegacy(document);
+  const mismatches = compareSnapshot(revision, expectedSnapshot);
   if (mismatches.length) return { state: "conflict", reason: "parent-snapshot-content-mismatch", fields: mismatches };
   return { state: "migrated" };
 }
