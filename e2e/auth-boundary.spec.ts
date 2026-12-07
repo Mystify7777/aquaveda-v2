@@ -118,7 +118,7 @@ test.describe("authenticated route boundary", () => {
 
     await page.getByRole("button", { name: "Sign out" }).first().click();
     await page.goto("/learn/new");
-    await expect(page.getByText("Sign in to continue")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
 
     await page.goto("/auth/login");
     await page.getByLabel("Email").fill(email);
