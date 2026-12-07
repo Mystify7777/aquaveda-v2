@@ -104,6 +104,70 @@ Next.js route handler and stays on the web origin. Configure the API's
 `ALLOWED_ORIGINS` separately in `server/.env` as documented in
 [`server/README.md`](server/README.md).
 
+### Docker Compose (recommended for full local stack)
+
+Requirements: Docker Desktop with the Compose v2 plugin (Windows: use the WSL2 engine; keep the clone inside the WSL2 filesystem for reliable file watching).
+
+From a clean clone:
+
+```bash
+cp .env.compose.example .env.compose
+cp server/.env.compose.example server/.env.compose
+```
+
+Replace the three local secrets in `server/.env.compose` with independently generated values. Use:
+
+```bash
+# JWT_ACCESS_SECRET and JWT_REFRESH_SECRET: run twice, keeping the outputs distinct
+openssl rand -base64 32
+# SESSION_RECOVERY_SECRET: generate a third independent 32-byte key
+openssl rand -base64 32
+```
+
+Then start the stack:
+
+```bash
+docker compose up --build
+```
+
+Open **https://localhost**. The frontend calls **https://api.localhost**. The Compose stack uses MongoDB 7 with a single-node `rs0` replica set; the backend waits for the replica-set initializer to finish and the primary to be writable. MongoDB data lives in the named `mongodb_data` volume.
+
+#### Trust local HTTPS (one-time per machine)
+
+Caddy creates a local development CA. After the first start, export its root certificate:
+
+```bash
+docker compose cp https-proxy:/data/caddy/pki/authorities/local/root.crt ./aquaveda-local-root.crt
+```
+
+On Windows PowerShell, trust it for the current user:
+
+```powershell
+Import-Certificate -FilePath .\aquaveda-local-root.crt -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+On macOS, import it into the System or login Keychain and mark it trusted. On Debian/Ubuntu, install it under `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`. Restart the browser after trusting the certificate. Do not commit the exported certificate.
+
+#### Common commands
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose logs -f mongo-init
+docker compose down                 # stop containers; preserve MongoDB data
+docker compose down -v              # destructive: remove all Compose volumes/data
+```
+
+The first run initializes `rs0` idempotently. Later starts reuse the persisted replica-set configuration. Do not run `docker compose down -v` unless you intend to erase the local database.
+
+#### Local Admin provisioning
+
+The provisioning tool deliberately accepts only a loopback `MONGO_URI` whose database name ends in `_dev`. Do not point it at the Compose service hostname. For a Compose database, run the CLI inside the backend container with the one-off host-local provisioning configuration described in `server/README.md`; keep the existing fail-closed guard enabled. The application connection URI inside Compose remains `mongo:27017`; Admin provisioning's loopback guard means it requires a separately documented host-run URI and cannot be silently pointed at the Compose hostname.
+
+#### Native development is unchanged
+
+The existing root `npm run dev` and `npm --prefix server run dev` commands remain supported. Native MongoDB uses the loopback `MONGO_URI` in `server/.env`; because the replica set advertises its Compose hostname, native connections use `directConnection=true` to stay on the loopback seed. The browser HTTPS/Caddy proxy is specific to Compose. Keep using the original native instructions below when running the two applications outside Docker.
+
 ### Server
 
 ```bash
