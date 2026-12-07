@@ -175,10 +175,18 @@ async function preflightDocument(document) {
   if (wrongPointers.length) return { state: "conflict", reason: "multiple-or-inconsistent-parent-pointers", fields: wrongPointers };
 
   if (expected === "workingRevision") {
+    const submittedSnapshots = await KnowledgeRevision.countDocuments({ knowledgeId: document._id });
+    if (submittedSnapshots > 0) {
+      return { state: "conflict", reason: "draft-has-unexpected-submitted-snapshot" };
+    }
     if (!document.workingRevision || !sameValue(document.workingRevision, workingSnapshotFromLegacy(document))) {
       return { state: "conflict", reason: "working-revision-does-not-match-legacy-content" };
     }
     return { state: "migrated" };
+  }
+
+  if (document.workingRevision != null) {
+    return { state: "conflict", reason: "submitted-record-has-unexpected-working-revision" };
   }
 
   const revisionId = document[expected];
