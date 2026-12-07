@@ -129,9 +129,9 @@ export default async function LearnPage({
           )
         ) : (
           <>
-            <ul className="grid gap-4 sm:grid-cols-2">
+            <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2">
               {result.items.map((article) => (
-                <li key={article._id}>
+                <li key={article._id} className="h-full">
                   <KnowledgeCard
                     article={article}
                     learnState={parsed.state}
