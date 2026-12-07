@@ -238,19 +238,22 @@ test("rerunning after a completed migration is idempotent", async () => {
   assert.equal(after.publishedRevisionId.toString(), pointer);
 });
 
-test("parent changes after preflight are not overwritten", async () => {
+test("apply preflight detects a source changed since the dry-run and writes nothing", async () => {
   const doc = legacyKnowledge("approved");
   await Knowledge.collection.insertOne(doc);
 
-  const original = await Knowledge.collection.findOne({ _id: doc._id });
+  const dryRun = await migrateKnowledgeRevisions();
+  assert.equal(dryRun.blocked, false);
+  assert.equal(dryRun.summary.eligible, 1);
+
+  // Simulate a legacy workflow writer between the earlier operator dry-run
+  // and the final apply preflight. Apply must detect the mismatch and stop
+  // before taking a backup/index or writing a snapshot/pointer.
   await Knowledge.collection.updateOne(
     { _id: doc._id },
     { $set: { body: "concurrent writer changed body" } },
   );
 
-  // The dry-run preflight reports the legacy record as eligible. The apply
-  // pass always re-reads after the write pause, and its conditional parent
-  // filter must fail closed rather than overwrite the concurrent change.
   const backupDir = path.join(backupRoot, "concurrent-change");
   const reportFile = path.join(backupRoot, "concurrent-change.jsonl");
   const result = await migrateKnowledgeRevisions({
@@ -262,11 +265,12 @@ test("parent changes after preflight are not overwritten", async () => {
 
   assert.equal(result.blocked, true);
   assert.equal(result.summary.conflicted, 1);
+  assert.equal(result.backup, null);
   assert.equal(await KnowledgeRevision.countDocuments({ knowledgeId: doc._id }), 0);
   const current = await Knowledge.collection.findOne({ _id: doc._id });
   assert.equal(current.body, "concurrent writer changed body");
   assert.equal(current.publishedRevisionId ?? null, null);
-  assert.equal(current.status, original.status);
+  assert.equal(current.status, doc.status);
 });
 
 test("rejected and pending history are preserved without fabricated revision references", async () => {
