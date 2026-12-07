@@ -47,7 +47,7 @@ jobs:
           ACCESS_SECRET="$(openssl rand -base64 32)"
           REFRESH_SECRET="$(openssl rand -base64 32)"
           RECOVERY_SECRET="$(openssl rand -base64 32)"
-          printf 'NEXT_PUBLIC_API_URL=https://api.localhost\n' > .env.compose
+          printf 'NEXT_PUBLIC_API_URL=https://localhost:5443\n' > .env.compose
           cat > server/.env.compose <<EOF
           NODE_ENV=development
           PORT=5000
@@ -70,7 +70,7 @@ jobs:
           EOF
           {
             echo "E2E_WEB_ORIGIN=https://localhost"
-            echo "E2E_API_ORIGIN=https://api.localhost"
+            echo "E2E_API_ORIGIN=https://localhost:5443"
             echo "E2E_MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_e2e?replicaSet=rs0&directConnection=true"
           } >> "$GITHUB_ENV"
 
@@ -82,7 +82,7 @@ jobs:
         run: |
           for i in {1..90}; do
             if curl --silent --show-error --fail --insecure https://localhost/ >/dev/null 2>&1 &&
-               curl --silent --show-error --fail --insecure https://api.localhost/api/v1/ready >/dev/null 2>&1; then
+               curl --silent --show-error --fail --insecure https://localhost:5443/api/v1/ready >/dev/null 2>&1; then
               exit 0
             fi
             sleep 2
