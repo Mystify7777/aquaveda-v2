@@ -19,7 +19,8 @@
     "verify:knowledge-discovery": "node scripts/verify-knowledge-discovery.js",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
     "verify": "npm test && npm run verify:models && npm run verify:validation && npm run verify:cookie-config",
-    "benchmark:knowledge-discovery": "node scripts/benchmark-knowledge-discovery.js"
+    "benchmark:knowledge-discovery": "node scripts/benchmark-knowledge-discovery.js",
+    "migrate:knowledge-revisions": "node scripts/migrate-knowledge-revisions.js"
   },
   "dependencies": {
     "cookie-parser": "^1.4.6",
@@ -29,7 +30,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.4.0",
     "nodemailer": "^10.5.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "bson": "^6.10.4"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.3.0"
