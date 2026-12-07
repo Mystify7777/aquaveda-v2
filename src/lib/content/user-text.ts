@@ -163,7 +163,6 @@ function tableCells(line: string): string[] | null {
   if (!trailingDelimiter) cells.push(cell.trim());
   // Optional outer pipes create empty boundary cells; remove only those.
   if (line.startsWith("|")) cells.shift();
-  if (trailingDelimiter) cells.pop();
 
   return cells.length >= 2 ? cells : null;
 }
