@@ -9,7 +9,7 @@ localhost {
   reverse_proxy web:3000
 }
 
-api.localhost {
+localhost:5443 {
   tls internal
   reverse_proxy backend:5000
 }
