@@ -3,6 +3,7 @@ import { connectDB, disconnectDB } from "../../src/config/db.js";
 import { assertTestDatabaseSeparation } from "../../src/config/env.js";
 import { Issue } from "../../src/models/Issue.js";
 import { Knowledge } from "../../src/models/Knowledge.js";
+import { KnowledgeRevision } from "../../src/models/KnowledgeRevision.js";
 import { Comment } from "../../src/models/Comment.js";
 import { Project } from "../../src/models/Project.js";
 import { User } from "../../src/models/User.js";
@@ -77,6 +78,7 @@ export async function clearCollections() {
   await Promise.all([
     Issue.deleteMany({}),
     Knowledge.deleteMany({}),
+    KnowledgeRevision.deleteMany({}),
     Comment.deleteMany({}),
     Project.deleteMany({}),
     User.deleteMany({}),
