@@ -16,10 +16,10 @@ const knowledgeRevisionSchema = new Schema(
     title: { type: String, required: true, immutable: true },
     // Exact body string is source of truth, including asset:<opaque-id> refs.
     body: { type: String, required: true, immutable: true },
-    category: { type: String, default: null, immutable: true },
-    topics: { type: [String], default: [], immutable: true },
-    region: { type: String, default: "", immutable: true },
-    regionKey: { type: String, default: "", immutable: true },
+    category: { type: String, default: undefined, immutable: true },
+    topics: { type: [String], default: undefined, immutable: true },
+    region: { type: String, default: undefined, immutable: true },
+    regionKey: { type: String, default: undefined, immutable: true },
     submittedAt: { type: Date, default: null, immutable: true },
     // UUID for new client submissions; migrated legacy snapshots retain null.
     submissionId: { type: String, default: null, immutable: true },
