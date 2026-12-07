@@ -94,7 +94,7 @@ The Knowledge status field continues to describe public publication state when a
 4. Submit: validate the complete metadata invariant, create an immutable KnowledgeRevision snapshot from the exact working revision, then conditionally move the parent pointer from workingRevision to pendingRevisionId using the expected revisionNumber and editVersion. Clear workingRevision. If no published version exists, set status to pending_review; otherwise leave status approved.
 5. While pending: the submitted snapshot is immutable. The author can read its status and feedback but cannot mutate it or create a second working revision.
 6. After rejection: clear pendingRevisionId, set latestRejectedRevisionId, and append the decision. Keep status rejected when no published version exists; keep status approved when a published version exists.
-7. After approval: atomically copy the reviewed snapshot's content into the top-level published fields, set publishedRevisionId, clear pendingRevisionId, and append the approval decision. Set status to approved.
+7. After approval: atomically copy the reviewed snapshot's content into the top-level published fields, set publishedRevisionId, clear pendingRevisionId and latestRejectedRevisionId, and append the approval decision. Set status to approved.
 
 ### Reviewer operations
 
@@ -126,11 +126,13 @@ Authenticated workflow DTOs are extended to distinguish:
 
 The author workflow can read its own working and pending revisions. An EXPERT can read the pending immutable snapshot for review, but cannot read another author's private working revision. Review queue summaries identify the exact revision being reviewed.
 
-Reuse the existing Knowledge workflow routes where their semantics fit. Any changed approve/reject request must include the explicit revision identity and number. Keep the existing public Knowledge DTO and route response shape stable.
+The existing author-list status filter continues to mean the stable Knowledge publication status. Add a separate revision-state filter for draft, pending_review, or rejected working/review revisions; otherwise an approved article with an unpublished revision could not be filtered correctly. Workflow DTOs must never overload the public status field to imply that pending edits are published.
+
+Reuse the existing Knowledge workflow routes where their semantics fit. Save and submit requests carry the expected revisionNumber and editVersion. Approve/reject requests carry the explicit revisionId and revisionNumber so a reviewer decision is pinned to the snapshot they loaded. Keep the existing public Knowledge DTO and route response shape stable.
 
 ## Metadata and authorization
 
-Apply the existing complete discovery metadata invariant to every working revision at save/submit boundaries and again as the final approval guard:
+Apply the existing complete discovery metadata invariant to every working revision at create/save/submit boundaries and again as the final approval guard:
 - exactly one active Category;
 - at least one active Topic;
 - non-empty Region.
