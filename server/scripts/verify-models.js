@@ -433,6 +433,7 @@ check("8a. User has exactly the expected top-level fields", () => {
     "accountStateChangedAt",
     "accountRestriction",
     "governanceOutbox", // ADR-0014 (#204): pending audit intents, select:false
+    "suspensionAppeals", // ADR-0015 (#176): current-cycle appeals, select:false
     "authGeneration",
     "bio",
     "expertApplication",
@@ -747,6 +748,7 @@ check("8m. GovernanceEvent (#172): exact fields, all event-domain fields immutab
   const expected = [
     "idempotencyKey", "action", "actorType", "actor", "target", "previousState",
     "resultingState", "reason", "safeReason", "references", "occurredAt",
+    "outcome", "remediationRequested", "remediationInstructions", // ADR-0015 (#176)
   ].sort();
   assert.deepEqual(topLevelFields(GovernanceEvent.schema), expected);
   for (const field of expected) {
@@ -799,6 +801,51 @@ check("9c. outbox entries require the complete event input needed for faithful d
   for (const field of ["reason", "safeReason", "poison", "attempts", "lastError"]) {
     assert.ok(entry.path(field), `${field} must exist`);
   }
+});
+
+// ---------------------------------------------------------------------
+// Suspension appeals (ADR-0015, #176)
+// ---------------------------------------------------------------------
+check("10a. User.suspensionAppeals is select:false, bounded by design, and never serialized (statement/note/instructions are private)", () => {
+  assert.equal(User.schema.path("suspensionAppeals").options.select, false);
+  const doc = new User({
+    name: "N", email: "appeal@example.test", passwordHash: "x",
+    suspensionAppeals: [{ status: "ACCEPTED", statement: "PRIVATE-STATEMENT", submittedAt: new Date(), decisionNote: "PRIVATE-NOTE", remediation: { requested: true, instructions: "PRIVATE-INSTR" } }],
+  });
+  assert.equal("suspensionAppeals" in doc.toJSON(), false);
+  const json = JSON.stringify(doc.toJSON());
+  for (const secret of ["PRIVATE-STATEMENT", "PRIVATE-NOTE", "PRIVATE-INSTR"]) assert.equal(json.includes(secret), false);
+});
+
+check("10b. appeal entry: required fields and closed status vocabulary; remediation is { requested, instructions? }", () => {
+  const entry = User.schema.path("suspensionAppeals").schema;
+  for (const f of ["status", "statement", "submittedAt"]) assert.equal(entry.path(f).isRequired, true, f);
+  assert.deepEqual(entry.path("status").enumValues, ["OPEN", "ACCEPTED", "REJECTED", "WITHDRAWN"]);
+  assert.equal(entry.path("remediation").schema.path("requested").isRequired, true);
+  for (const f of ["decidedAt", "decidedBy", "decisionNote"]) assert.ok(entry.path(f), f);
+});
+
+check("10c. the review-queue index is partial on OPEN and has status in its KEY (a submittedAt-only partial index is not chosen by the planner)", () => {
+  const entry = User.schema.indexes().find(([, o]) => o.name === "user_open_appeal_queue");
+  assert.ok(entry, "missing user_open_appeal_queue");
+  assert.deepEqual(entry[0], { "suspensionAppeals.status": 1, "suspensionAppeals.submittedAt": 1 });
+  assert.deepEqual(entry[1].partialFilterExpression, { "suspensionAppeals.status": "OPEN" });
+});
+
+check("10d. outbox entries carry the appeal outcome/remediation fields (they must survive deferred delivery)", () => {
+  const entry = User.schema.path("governanceOutbox").schema;
+  for (const f of ["outcome", "remediationRequested", "remediationInstructions"]) assert.ok(entry.path(f), f);
+});
+
+check("10e. GovernanceEvent: outcome is a closed enum, remediationInstructions bounded and never serialized", () => {
+  assert.deepEqual(GovernanceEvent.schema.path("outcome").enumValues, ["ACCEPTED", "REJECTED", "WITHDRAWN"]);
+  assert.equal(GovernanceEvent.schema.path("remediationInstructions").options.maxlength, 2000);
+  const doc = new GovernanceEvent({
+    idempotencyKey: "k", action: "APPEAL_RESOLVED", actorType: "SYSTEM", target: new mongoose.Types.ObjectId(),
+    previousState: "HARD_SUSPENDED", resultingState: "ACTIVE", outcome: "ACCEPTED",
+    remediationRequested: true, remediationInstructions: "PRIVATE-INSTR",
+  });
+  assert.equal(JSON.stringify(doc.toJSON()).includes("PRIVATE-INSTR"), false);
 });
 
 // ---------------------------------------------------------------------

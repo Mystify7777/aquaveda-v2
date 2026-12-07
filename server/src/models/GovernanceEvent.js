@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
 import {
   ACTOR_TYPES,
+  APPEAL_OUTCOMES,
   GOVERNANCE_ACTIONS,
   REASON_MAX_LENGTH,
+  REMEDIATION_INSTRUCTIONS_MAX_LENGTH,
   SAFE_REASON_MAX_LENGTH,
   REFERENCE_TYPE_PATTERN,
   validateGovernanceEventInput,
@@ -60,6 +62,17 @@ const governanceEventSchema = new Schema(
     // The user-visible reason, where policy permits.
     safeReason: { type: String, trim: true, maxlength: SAFE_REASON_MAX_LENGTH, default: undefined, immutable: true },
     references: { type: [referenceSchema], default: undefined, immutable: true },
+    // ADR-0015: appeal resolution outcome and the non-blocking remediation expectation (ACCEPTED only).
+    // `remediationInstructions` is private (like `reason`): never serialized, never shown to the affected user here.
+    outcome: { type: String, enum: Object.values(APPEAL_OUTCOMES), default: undefined, immutable: true },
+    remediationRequested: { type: Boolean, default: undefined, immutable: true },
+    remediationInstructions: {
+      type: String,
+      trim: true,
+      maxlength: REMEDIATION_INSTRUCTIONS_MAX_LENGTH,
+      default: undefined,
+      immutable: true,
+    },
     occurredAt: { type: Date, required: true, default: Date.now, immutable: true },
   },
   {
@@ -68,6 +81,7 @@ const governanceEventSchema = new Schema(
     toJSON: {
       transform(doc, ret) {
         delete ret.reason;
+        delete ret.remediationInstructions;
         delete ret.idempotencyKey;
         return ret;
       },

@@ -505,3 +505,12 @@ capability table is otherwise unchanged. The original text above is retained.
 ADR-0014 (resolves #204) closes the state-then-event gap with a same-document outbox, with no replica-set or
 transaction prerequisite. Governance policy, event meanings, private-reason visibility and retention in this
 ADR are unchanged. The original text above is retained.
+
+## Update (2026-12-05): the fresh-session guarantee, precisely (#176 review)
+
+The sentence in section 4 that existing access tokens "may remain cryptographically valid until expiry" is true only while the account is in a blocked
+state. It is **not** true across a restoration: every access token carries the credential generation it was issued under (`gen`, #207), and
+`authMiddleware` honors it only while it equals `User.authGeneration`, which is bumped by every restoration (expiry, Admin lift, accepted appeal, ADR-0015).
+So a token issued before a suspension can never come back to life after the lift; a fresh login is required, and refresh sessions are invalidated by the same
+generation. Password reset deletes refresh sessions but does **not** bump the generation (outside this guarantee; recorded as a follow-up in the register,
+APP-L14). The original text above is retained.

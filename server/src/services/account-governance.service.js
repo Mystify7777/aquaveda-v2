@@ -7,16 +7,28 @@ import {
   isRestrictionExpired,
   validateAccountRecord,
 } from "../domain/account-restriction.js";
-import { ACTOR_TYPES, GOVERNANCE_ACTIONS, REASON_MAX_LENGTH } from "../domain/governance-event.js";
+import {
+  ACTOR_TYPES,
+  APPEAL_OUTCOMES,
+  GOVERNANCE_ACTIONS,
+  REASON_MAX_LENGTH,
+} from "../domain/governance-event.js";
 import { NOT_ADMIN_FILTER, adminTargetingViolation } from "../domain/admin-targeting.js";
+import { parseNote } from "../domain/lifecycle-note.js";
 import { requireActor, requireRole } from "./authorization.js";
-import { settleTransitionEvent, stageTransitionEvent } from "./governance-audit.js";
+import {
+  settleTransitionEvent,
+  settleTransitionEvents,
+  stageTransitionEvent,
+  stageTransitionEvents,
+} from "./governance-audit.js";
 import {
   DomainError,
   DomainErrorCode,
   forbidden,
   invalidState,
   notFound,
+  serviceUnavailable,
   stateRace,
 } from "./errors.js";
 
@@ -79,6 +91,8 @@ export const governanceTestHooks = {
   afterFlip: undefined,
   beforeCleanup: undefined,
   afterTargetRead: undefined,
+  // ADR-0015: after a submit/decide pre-read and checks, before its conditional update (race tests).
+  afterAppealRead: undefined,
 };
 
 async function runHook(name, ctx) {
@@ -143,6 +157,37 @@ const stateFilter = (state) =>
   state === ACCOUNT_STATES.ACTIVE ? { accountState: { $in: [ACCOUNT_STATES.ACTIVE, null] } } : { accountState: state };
 const versionFilter = (v) =>
   v === 0 ? { $or: [{ accountStateVersion: 0 }, { accountStateVersion: null }] } : { accountStateVersion: v };
+
+/** ADR-0015 §5: a suspension is "effective" when INDEFINITE, or TEMPORARY and `expiresAt > now`. */
+export function isSuspensionEffective(restriction, now) {
+  if (!restriction) return false;
+  if (restriction.kind === RESTRICTION_KINDS.INDEFINITE) return true;
+  return restriction.kind === RESTRICTION_KINDS.TEMPORARY && restriction.expiresAt instanceof Date && restriction.expiresAt.getTime() > now.getTime();
+}
+
+/** The same predicate as a conditional-write fragment (combine under `$and`; `versionFilter` already uses top-level `$or`). */
+export const effectiveSuspensionFilter = (now) => ({
+  $or: [
+    { "accountRestriction.kind": RESTRICTION_KINDS.INDEFINITE },
+    { "accountRestriction.kind": RESTRICTION_KINDS.TEMPORARY, "accountRestriction.expiresAt": { $gt: now } },
+  ],
+});
+
+export const APPEAL_REF = "APPEAL";
+export const findOpenAppeal = (user) => (user?.suspensionAppeals ?? []).find((a) => a.status === "OPEN");
+
+/**
+ * Defense in depth for Admin appeal operations (ADR-0015 §6): the HTTP layer already blocks a suspended Admin
+ * (`accountStateMiddleware`); the service re-reads the actor's CURRENT role and state because `requireRole` only sees
+ * the opaque actor context. Not atomic with the write (documented residual race).
+ */
+export async function requireActiveAdmin(actorContext) {
+  const actor = await User.findById(actorContext.id).select("role accountState");
+  const state = actor?.accountState ?? ACCOUNT_STATES.ACTIVE;
+  if (!actor || actor.role !== "ADMIN" || state !== ACCOUNT_STATES.ACTIVE) {
+    throw forbidden("Only an active administrator can perform this operation", { reason: "ACTOR_NOT_ACTIVE_ADMIN" });
+  }
+}
 
 async function loadTarget(targetId) {
   const target = await User.findById(targetId).select(STATE_PROJECTION);
@@ -394,6 +439,8 @@ export async function suspendAccount(actorContext, targetId, input = {}, { now =
         accountStateChangedAt: now,
         accountRestriction: restriction,
       },
+      // ADR-0015 §3: a new suspension starts a new appeal cycle (history lives in GovernanceEvent; the outbox is untouched).
+      $unset: { suspensionAppeals: "" },
       $inc: { accountStateVersion: 1 },
       ...staged.update,
     },
@@ -422,11 +469,14 @@ export async function suspendAccount(actorContext, targetId, input = {}, { now =
  *  - "expiry": SYSTEM; not-due / not-in-state / lost race all return
  *    `{ lifted: false }`.
  */
-async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason, now }) {
-  const target = await User.findById(targetId).select(STATE_PROJECTION);
+async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason, now, appeal = null }) {
+  // Appeals exist only for suspensions (ADR-0015): the read carries them so the write can pin the observed appeal state.
+  const withAppeals = cfg === SUSPENSION;
+  const target = await User.findById(targetId).select(withAppeals ? `${STATE_PROJECTION} +suspensionAppeals` : STATE_PROJECTION);
   const state = target ? (target.accountState ?? ACCOUNT_STATES.ACTIVE) : undefined;
 
   let expiredAt;
+  let decided; // the open appeal being accepted (mode "appeal")
   if (mode === "expiry") {
     if (!target || state !== cfg.state || !isRestrictionExpired(target.accountRestriction, now)) {
       return { lifted: false };
@@ -438,45 +488,105 @@ async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason
     if (state !== cfg.state) {
       throw invalidState(`Only a ${cfg.state} account can have its ${cfg.label} lifted`, { accountState: state });
     }
+    if (mode === "appeal") {
+      if (!isSuspensionEffective(target.accountRestriction, now)) {
+        await resolveEndedSuspension(targetId, now);
+        throw invalidState("The suspension has ended; there is nothing left to decide", { reason: "SUSPENSION_ENDED" });
+      }
+      decided = (target.suspensionAppeals ?? []).find((a) => String(a._id) === String(appeal.appealId));
+      if (!decided) throw notFound("Appeal not found");
+      if (decided.status !== "OPEN") throw invalidState("The appeal is not open", { reason: "APPEAL_NOT_OPEN" });
+    }
   }
   const version = target.accountStateVersion ?? 0;
+  const open = withAppeals ? findOpenAppeal(target) : undefined; // the appeal this restoration closes (or accepts)
   const ctx = { phase: "restore", mode, label: cfg.label };
   await runHook("afterRead", { ...ctx, targetId });
 
   const filter = { _id: targetId, ...stateFilter(cfg.state), ...versionFilter(version) };
   // Product lifts pin the role too (ADR-0012 D8); SYSTEM expiry may lift an Admin's restriction (D2).
-  if (mode === "admin") Object.assign(filter, NOT_ADMIN_FILTER);
+  if (mode !== "expiry") Object.assign(filter, NOT_ADMIN_FILTER);
   if (mode === "expiry") {
     filter["accountRestriction.kind"] = RESTRICTION_KINDS.TEMPORARY;
     filter["accountRestriction.expiresAt"] = { $lte: now };
   }
-  // ADR-0014: stage the audit intent BEFORE the write (validates the whole event input) and commit it in
-  // the SAME conditional atomic update as the state change. The filter pins `accountStateVersion`, so
-  // `version + 1` is exactly the version this write produces, which is what the key is derived from.
-  const staged = stageTransitionEvent({
-    idempotencyKey: `${cfg.liftAction}:${targetId}:${version + 1}`,
-    action: cfg.liftAction,
-    actorType: mode === "admin" ? ACTOR_TYPES.USER : ACTOR_TYPES.SYSTEM,
-    ...(mode === "admin" ? { actor: actorContext.id } : {}),
-    target: targetId,
-    previousState: cfg.state,
-    resultingState: ACCOUNT_STATES.ACTIVE,
-    ...(reason ? { reason } : {}),
-    occurredAt: mode === "admin" ? now : expiredAt,
-  });
+  if (mode === "appeal") filter.$and = [effectiveSuspensionFilter(now)]; // expiry precedence (ADR-0015 §5)
+  if (withAppeals) {
+    // Pin the OBSERVED appeal state (ADR-0015 §5): the exact OPEN appeal, or "no OPEN appeal". An appeal submitted
+    // or decided between the read and this write makes it match zero documents instead of leaving it inconsistent.
+    filter.suspensionAppeals = open
+      ? { $elemMatch: { _id: open._id, status: "OPEN" } }
+      : { $not: { $elemMatch: { status: "OPEN" } } };
+  }
+
+  const occurredAt = mode === "expiry" ? expiredAt : now;
+  const actorFields =
+    mode === "expiry" ? { actorType: ACTOR_TYPES.SYSTEM } : { actorType: ACTOR_TYPES.USER, actor: actorContext.id };
+  const appealRef = open ? [{ type: APPEAL_REF, id: open._id }] : undefined;
+  // ADR-0014/0015: stage ALL audit intents BEFORE the write (validates every input) and commit them in the SAME
+  // conditional atomic update as the state change. The filter pins `accountStateVersion`, so `version + 1` is exactly
+  // the version this write produces, which the lift key derives from. Every restoration emits SUSPENSION_LIFTED; an
+  // appeal closed or accepted by it adds one APPEAL_RESOLVED keyed by the appeal id (no version change on its own).
+  const inputs = [
+    {
+      idempotencyKey: `${cfg.liftAction}:${targetId}:${version + 1}`,
+      action: cfg.liftAction,
+      ...actorFields,
+      target: targetId,
+      previousState: cfg.state,
+      resultingState: ACCOUNT_STATES.ACTIVE,
+      ...(reason && mode === "admin" ? { reason } : {}),
+      ...(appealRef ? { references: appealRef } : {}),
+      occurredAt,
+    },
+  ];
+  const set = { accountState: ACCOUNT_STATES.ACTIVE, accountStateChangedAt: now };
+  let arrayFilters;
+  if (open) {
+    const accepting = mode === "appeal";
+    inputs.push({
+      idempotencyKey: `${GOVERNANCE_ACTIONS.APPEAL_RESOLVED}:${targetId}:${open._id}`,
+      action: GOVERNANCE_ACTIONS.APPEAL_RESOLVED,
+      ...actorFields,
+      target: targetId,
+      previousState: ACCOUNT_STATES.HARD_SUSPENDED,
+      resultingState: ACCOUNT_STATES.ACTIVE,
+      outcome: accepting ? APPEAL_OUTCOMES.ACCEPTED : APPEAL_OUTCOMES.WITHDRAWN,
+      ...(accepting && appeal.note ? { reason: appeal.note } : {}),
+      ...(accepting
+        ? {
+            remediationRequested: appeal.remediation.requested,
+            ...(appeal.remediation.instructions ? { remediationInstructions: appeal.remediation.instructions } : {}),
+          }
+        : {}),
+      references: appealRef,
+      occurredAt,
+    });
+    arrayFilters = [{ "open._id": open._id }];
+    set["suspensionAppeals.$[open].status"] = accepting ? "ACCEPTED" : "WITHDRAWN";
+    set["suspensionAppeals.$[open].decidedAt"] = occurredAt;
+    if (mode !== "expiry") set["suspensionAppeals.$[open].decidedBy"] = actorContext.id;
+    if (accepting) {
+      if (appeal.note) set["suspensionAppeals.$[open].decisionNote"] = appeal.note;
+      set["suspensionAppeals.$[open].remediation"] = appeal.remediation;
+    }
+  }
+  const { staged, update: outbox } = stageTransitionEvents(inputs);
+
   const updated = await User.findOneAndUpdate(
     filter,
     {
-      $set: { accountState: ACCOUNT_STATES.ACTIVE, accountStateChangedAt: now },
+      $set: set,
       $unset: { accountRestriction: "" },
       $inc: restoreIncrements(cfg),
-      ...staged.update,
+      ...outbox,
     },
-    { new: true },
+    { new: true, ...(arrayFilters ? { arrayFilters } : {}) },
   ).select(STATE_PROJECTION);
 
   if (!updated) {
     if (mode === "expiry") return { lifted: false }; // lost: no cleanup, no event (G1)
+    if (mode === "appeal") throw await diagnoseAppealZeroMatch(targetId, now);
     throw await diagnoseZeroMatch(targetId);
   }
 
@@ -486,8 +596,185 @@ async function restoreAccount(cfg, targetId, { mode, actorContext = null, reason
     await cleanupSessions(ctx, targetId, (updated.authGeneration ?? 1) - 1);
   }
 
+  const settled = await settleTransitionEvents(staged);
+  if (mode === "appeal") {
+    return { ...toResult(updated, settled[0].event), appealId: String(open._id), appealStatus: "ACCEPTED" };
+  }
+  return mode === "admin" ? toResult(updated, settled[0].event) : { lifted: true };
+}
+
+/**
+ * ADR-0015 §5: a zero-match on an appeal decision never infers FORBIDDEN. If the suspension has meanwhile ended, expiry
+ * wins (best-effort persistence) and the caller sees SUSPENSION_ENDED; otherwise it is a state race.
+ */
+async function diagnoseAppealZeroMatch(targetId, now) {
+  const user = await User.findById(targetId).select("accountState accountRestriction");
+  if (!user) return notFound("Account not found");
+  if ((user.accountState ?? ACCOUNT_STATES.ACTIVE) === ACCOUNT_STATES.HARD_SUSPENDED && !isSuspensionEffective(user.accountRestriction, now)) {
+    await resolveEndedSuspension(targetId, now);
+    return invalidState("The suspension has ended; there is nothing left to decide", { reason: "SUSPENSION_ENDED" });
+  }
+  return stateRace("The appeal or the account changed before the operation completed; reload and retry");
+}
+
+/** Bounded re-attempts when an expiry write matches nothing but nobody has resolved the expiry yet. */
+export const SUSPENSION_EXPIRY_ATTEMPTS = 3;
+
+/**
+ * Resolve an ENDED temporary suspension and CONFIRM the outcome (ADR-0015 §5). Shared by the owner status read, submit
+ * and the Admin decisions so they all behave identically when they meet an expired suspension. Exactly three outcomes:
+ *
+ *  1. `{ outcome: "resolved" }`          this call's conditional restoration write committed.
+ *  2. `{ outcome: "already_resolved" }`  a legitimate lost race (another request, login or sweep got there first) OR there
+ *                                        was nothing to do: confirmed by an authoritative RE-READ, never assumed.
+ *  3. throws `SERVICE_UNAVAILABLE`       persistence failed, or the outcome could not be established (the write kept
+ *                                        matching nothing while the suspension was still ended and still in force).
+ *
+ * A zero-match write is NOT treated as a failure by itself (it is usually a lost race), and an exception is NEVER swallowed
+ * into "no change": the caller must not answer from a stale read as if expiry had been handled. ADR-0014 is untouched: the
+ * restoration core stages the audit intents in the same atomic write and settles them afterwards (a delivery failure there is
+ * deferred and recoverable, never an error here).
+ */
+export async function resolveEndedSuspension(targetId, now = new Date()) {
+  const unavailable = (error, phase) => {
+    console.error("[governance] suspension expiry could not be confirmed", { target: String(targetId), phase, name: error?.name });
+    return serviceUnavailable("The suspension status could not be confirmed. Please retry.", { phase });
+  };
+  for (let attempt = 1; attempt <= SUSPENSION_EXPIRY_ATTEMPTS; attempt += 1) {
+    let result;
+    try {
+      result = await restoreAccount(SUSPENSION, targetId, { mode: "expiry", now });
+    } catch (error) {
+      throw unavailable(error, "write");
+    }
+    if (result?.lifted) return { outcome: "resolved" };
+
+    // Lost race, or nothing to do: confirm from authoritative state before believing either.
+    let fresh;
+    try {
+      fresh = await User.findById(targetId).select("accountState accountRestriction");
+    } catch (error) {
+      throw unavailable(error, "re-read");
+    }
+    const stillEnded =
+      fresh &&
+      (fresh.accountState ?? ACCOUNT_STATES.ACTIVE) === ACCOUNT_STATES.HARD_SUSPENDED &&
+      isRestrictionExpired(fresh.accountRestriction, now);
+    if (!stillEnded) return { outcome: "already_resolved" };
+    // Still ended and still suspended although our write matched nothing (e.g. a pinned field changed): retry, bounded.
+  }
+  throw unavailable(new Error("expiry not confirmed"), "unconfirmed");
+}
+
+/** ADR-0015 text fields use the ADR-0007 note normalization (NFC, control/bidi stripped, <= 2000 chars). */
+export function appealText(raw, field, { required = false } = {}, errors) {
+  const parsed = parseNote(raw, { required });
+  if (!parsed.ok) {
+    errors.push(parsed.problem.replace(/^note/, field));
+    return undefined;
+  }
+  return parsed.value;
+}
+
+/**
+ * ACCEPT an open suspension appeal (ADMIN only; ADR-0015). The decision, the restoration (ACTIVE, credential generation
+ * bump, session cleanup by the winner) and both audit intents commit in ONE conditional write. Remediation is a
+ * non-blocking recorded expectation: acceptance never waits for it.
+ */
+export async function acceptSuspensionAppeal(actorContext, targetId, appealId, input = {}, { now = new Date() } = {}) {
+  requireActor(actorContext);
+  requireRole(actorContext, "ADMIN");
+  requireTargetId(targetId);
+  requireTargetId(appealId);
+  await requireActiveAdmin(actorContext);
+  const errors = [];
+  const note = appealText(input.note, "note", {}, errors);
+  const remediation = parseRemediation(input.remediation, errors);
+  if (errors.length > 0) throw validationFailed(errors);
+  return restoreAccount(SUSPENSION, targetId, { mode: "appeal", actorContext, now, appeal: { appealId, note, remediation } });
+}
+
+/**
+ * REJECT an open suspension appeal (ADMIN only; ADR-0015). The account stays HARD_SUSPENDED: no state, version or
+ * credential-generation change. The decision and its audit intent commit in ONE conditional write.
+ */
+export async function rejectSuspensionAppeal(actorContext, targetId, appealId, input = {}, { now = new Date() } = {}) {
+  requireActor(actorContext);
+  requireRole(actorContext, "ADMIN");
+  requireTargetId(targetId);
+  requireTargetId(appealId);
+  await requireActiveAdmin(actorContext);
+  const errors = [];
+  const note = appealText(input.note, "note", { required: true }, errors);
+  if (errors.length > 0) throw validationFailed(errors);
+
+  const target = await User.findById(targetId).select(`${STATE_PROJECTION} +suspensionAppeals`);
+  if (!target) throw notFound("Account not found");
+  assertTargetNotProtected(actorContext, target);
+  if ((target.accountState ?? ACCOUNT_STATES.ACTIVE) !== ACCOUNT_STATES.HARD_SUSPENDED) {
+    throw invalidState("Only a HARD_SUSPENDED account has appeals to decide", { accountState: target.accountState });
+  }
+  if (!isSuspensionEffective(target.accountRestriction, now)) {
+    await resolveEndedSuspension(targetId, now);
+    throw invalidState("The suspension has ended; there is nothing left to decide", { reason: "SUSPENSION_ENDED" });
+  }
+  const appeal = (target.suspensionAppeals ?? []).find((a) => String(a._id) === String(appealId));
+  if (!appeal) throw notFound("Appeal not found");
+  if (appeal.status !== "OPEN") throw invalidState("The appeal is not open", { reason: "APPEAL_NOT_OPEN" });
+  const version = target.accountStateVersion ?? 0;
+  const ctx = { phase: "restore", mode: "appeal-reject", label: "suspension" };
+  await runHook("afterRead", { ...ctx, targetId });
+
+  const staged = stageTransitionEvent({
+    idempotencyKey: `${GOVERNANCE_ACTIONS.APPEAL_RESOLVED}:${targetId}:${appeal._id}`,
+    action: GOVERNANCE_ACTIONS.APPEAL_RESOLVED,
+    actorType: ACTOR_TYPES.USER,
+    actor: actorContext.id,
+    target: targetId,
+    previousState: ACCOUNT_STATES.HARD_SUSPENDED,
+    resultingState: ACCOUNT_STATES.HARD_SUSPENDED,
+    outcome: APPEAL_OUTCOMES.REJECTED,
+    reason: note,
+    references: [{ type: APPEAL_REF, id: appeal._id }],
+    occurredAt: now,
+  });
+  const updated = await User.findOneAndUpdate(
+    {
+      _id: targetId,
+      ...NOT_ADMIN_FILTER,
+      ...stateFilter(ACCOUNT_STATES.HARD_SUSPENDED),
+      ...versionFilter(version),
+      $and: [effectiveSuspensionFilter(now)],
+      suspensionAppeals: { $elemMatch: { _id: appeal._id, status: "OPEN" } },
+    },
+    {
+      $set: {
+        "suspensionAppeals.$[a].status": "REJECTED",
+        "suspensionAppeals.$[a].decidedAt": now,
+        "suspensionAppeals.$[a].decidedBy": actorContext.id,
+        "suspensionAppeals.$[a].decisionNote": note,
+      },
+      ...staged.update,
+    },
+    { new: true, arrayFilters: [{ "a._id": appeal._id }] },
+  ).select(STATE_PROJECTION);
+  if (!updated) throw await diagnoseAppealZeroMatch(targetId, now);
+
   const { event } = await settleTransitionEvent(staged);
-  return mode === "admin" ? toResult(updated, event) : { lifted: true };
+  return { ...toResult(updated, event), appealId: String(appeal._id), appealStatus: "REJECTED" };
+}
+
+/** `{ requested: boolean, instructions? }`; instructions required iff requested (ADR-0015 §2). Absent = not requested. */
+export function parseRemediation(value, errors) {
+  if (value === undefined || value === null) return { requested: false };
+  if (typeof value !== "object" || Array.isArray(value) || typeof value.requested !== "boolean") {
+    errors.push("remediation must be { requested: boolean, instructions?: text }");
+    return { requested: false };
+  }
+  const instructions = appealText(value.instructions, "remediation.instructions", {}, errors);
+  if (value.requested && !instructions) errors.push("remediation.instructions is required when remediation is requested");
+  if (!value.requested && instructions) errors.push("remediation.instructions must be absent when remediation is not requested");
+  return value.requested ? { requested: true, instructions } : { requested: false };
 }
 
 async function liftRestriction(cfg, actorContext, targetId, input, now) {

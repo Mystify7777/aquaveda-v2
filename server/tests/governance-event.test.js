@@ -39,8 +39,8 @@ const VALID = {
   MUTE_LIFTED: { previousState: MUTED, resultingState: ACTIVE },
   HARD_SUSPEND: { previousState: ACTIVE, resultingState: HARD_SUSPENDED },
   SUSPENSION_LIFTED: { previousState: HARD_SUSPENDED, resultingState: ACTIVE },
-  APPEAL_SUBMITTED: { previousState: HARD_SUSPENDED, resultingState: HARD_SUSPENDED },
-  APPEAL_RESOLVED: { previousState: HARD_SUSPENDED, resultingState: ACTIVE },
+  APPEAL_SUBMITTED: { previousState: HARD_SUSPENDED, resultingState: HARD_SUSPENDED, reason: "statement" }, // ADR-0015: reason = statement (required)
+  APPEAL_RESOLVED: { previousState: HARD_SUSPENDED, resultingState: ACTIVE, outcome: "ACCEPTED" }, // ADR-0015: outcome required
   ACCOUNT_DELETION_REQUESTED: { previousState: ACTIVE, resultingState: DELETION_PENDING },
   ACCOUNT_RECOVERED: { previousState: DELETION_PENDING, resultingState: ACTIVE },
   ACCOUNT_PERMANENTLY_DELETED: { previousState: DELETION_PENDING, resultingState: PERMANENTLY_DELETED },

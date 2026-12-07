@@ -50,6 +50,9 @@ function toPayload(input) {
   if (Array.isArray(input.references) && input.references.length > 0) {
     payload.references = input.references.map((r) => ({ type: r.type, id: r.id }));
   }
+  if (typeof input.outcome === "string") payload.outcome = input.outcome;
+  if (typeof input.remediationRequested === "boolean") payload.remediationRequested = input.remediationRequested;
+  if (typeof input.remediationInstructions === "string") payload.remediationInstructions = input.remediationInstructions;
   if (input.occurredAt) payload.occurredAt = input.occurredAt;
   return payload;
 }

@@ -241,3 +241,11 @@ installed (`npx playwright install chromium`): `npm run test:e2e` (Playwright bu
 - **Out of scope:** Community (deferred route), rich-text, visual regression. Knowledge
   moderation is covered only through the governance flow above; reject paths and re-application are not.
 - Vitest excludes `e2e/`; Playwright owns `*.spec.ts`.
+
+## Suspension appeal tests (#176, ADR-0015)
+
+`tests/suspension-appeal.test.js` (service, races forced with hooks, crash boundaries, expiry precedence, queue ordering proof, privacy),
+`tests/suspension-appeal.routes.test.js` (HTTP: mount order pinned at the source, cookies ignored, shared login budget, Admin surface, privacy) and
+`tests/governance-appeal-event.test.js` (event contract, canonical content, outbox, DTOs). All use real MongoDB, no transactions, and must pass on a single-node
+replica set and on a standalone `mongod`. The test database keeps its indexes between runs: after changing an index definition under the same name, drop the test
+database once (a stale index otherwise masks the new one).

@@ -102,7 +102,34 @@ export function stageTransitionEvent(input, { now = new Date() } = {}) {
   if (Array.isArray(input.references) && input.references.length > 0) {
     entry.references = input.references.map((r) => ({ type: r.type, id: r.id }));
   }
+  copyAppealFields(input, entry);
   return { key: entry.key, target: input.target, entry, update: { $push: { governanceOutbox: entry } } };
+}
+
+/**
+ * ADR-0015 §4: several intents for ONE account committed by ONE conditional update (e.g. SUSPENSION_LIFTED +
+ * APPEAL_RESOLVED). Validates ALL inputs before returning (an invalid one throws before any state write), builds a single
+ * `$push` with `$each` (shared `enqueuedAt`, array order preserved; the recovery sort is stable so order is kept) and returns
+ * the per-event staged objects for `settleTransitionEvents`.
+ */
+export function stageTransitionEvents(inputs, { now = new Date() } = {}) {
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    throw new DomainError(DomainErrorCode.VALIDATION_FAILED, "stageTransitionEvents requires at least one event");
+  }
+  const staged = inputs.map((input) => stageTransitionEvent(input, { now }));
+  if (new Set(staged.map((s) => s.key)).size !== staged.length || new Set(staged.map((s) => String(s.target))).size !== 1) {
+    throw new DomainError(DomainErrorCode.VALIDATION_FAILED, "staged events must have distinct keys and one target");
+  }
+  // One intent keeps the plain single-entry shape (identical to `stageTransitionEvent`); several use `$each`.
+  const pushed = staged.length === 1 ? staged[0].entry : { $each: staged.map((s) => s.entry) };
+  return { staged, update: { $push: { governanceOutbox: pushed } } };
+}
+
+/** Appeal outcome/remediation fields, copied identically for staging and for delivery (ADR-0015 §4). */
+function copyAppealFields(from, to) {
+  if (typeof from.outcome === "string") to.outcome = from.outcome;
+  if (typeof from.remediationRequested === "boolean") to.remediationRequested = from.remediationRequested;
+  if (typeof from.remediationInstructions === "string") to.remediationInstructions = from.remediationInstructions;
 }
 
 function entryToInput(targetId, entry) {
@@ -121,6 +148,7 @@ function entryToInput(targetId, entry) {
   if (Array.isArray(entry.references) && entry.references.length > 0) {
     input.references = entry.references.map((r) => ({ type: r.type, id: r.id }));
   }
+  copyAppealFields(entry, input);
   return input;
 }
 
@@ -191,6 +219,16 @@ export async function settleTransitionEvent(staged) {
     { action: staged.entry.action, target: String(staged.target), key: staged.key, name: last?.error?.name },
   );
   return { event: null, deferred: true };
+}
+
+/**
+ * Settles several staged events of one write (ADR-0015 §4), independently and in order. Never throws for a delivery
+ * failure; one failing event never blocks another (each is idempotent on its own key). Returns one result per event.
+ */
+export async function settleTransitionEvents(stagedList) {
+  const results = [];
+  for (const staged of stagedList) results.push(await settleTransitionEvent(staged));
+  return results;
 }
 
 /**

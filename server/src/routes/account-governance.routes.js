@@ -5,7 +5,10 @@ import {
   liftMute,
   suspendAccount,
   liftSuspension,
+  acceptSuspensionAppeal,
+  rejectSuspensionAppeal,
 } from "../services/account-governance.service.js";
+import { getAccountAppeals } from "../services/suspension-appeal.service.js";
 import {
   listAccountDirectory,
   getAccountDirectoryEntry,
@@ -22,6 +25,7 @@ import {
   accountDirectoryQuerySchema,
   accountHistoryQuerySchema,
 } from "../validation/account-governance.validation.js";
+import { acceptAppealSchema, appealIdParamsSchema, rejectAppealSchema } from "../validation/suspension-appeal.validation.js";
 
 /**
  * Account-governance routes (#174). Thin routing only: authorization (ADMIN)
@@ -35,6 +39,9 @@ import {
  *   GET  /                     Admin directory, paginated (ADMIN, read-only, #181)
  *   GET  /:userId              one directory entry (ADMIN)
  *   GET  /:userId/history      governance history of an account (ADMIN)
+ *   GET  /:userId/appeals      current-cycle suspension appeals of an account (ADMIN, ADR-0015)
+ *   POST /:userId/appeals/:appealId/accept  accept an open appeal and restore the account (ADMIN)
+ *   POST /:userId/appeals/:appealId/reject  reject an open appeal (ADMIN; note required)
  *
  * The four POST operations reject a self or Admin target with 403 FORBIDDEN and
  * reason SELF_TARGET_PROHIBITED / ADMIN_TARGET_PROTECTED (ADR-0012, #255); the
@@ -144,6 +151,49 @@ accountGovernanceRouter.get("/:userId/history", adminOnly, async (req, res) => {
       res,
       await listAccountGovernanceHistory(req.actorContext, params.data.userId, query.data),
       "Governance history retrieved",
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// --- Suspension appeals (#176, ADR-0015): Admin review ------------------------------------------------------
+accountGovernanceRouter.get("/:userId/appeals", adminOnly, async (req, res) => {
+  const params = accountIdParamSchema.safeParse(req.params);
+  if (!params.success) return sendValidationError(res, params.error);
+  try {
+    sendSuccess(res, await getAccountAppeals(req.actorContext, params.data.userId), "Appeals retrieved");
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+accountGovernanceRouter.post("/:userId/appeals/:appealId/accept", adminOnly, async (req, res) => {
+  const params = appealIdParamsSchema.safeParse(req.params);
+  if (!params.success) return sendValidationError(res, params.error);
+  const body = acceptAppealSchema.safeParse(req.body ?? {});
+  if (!body.success) return sendValidationError(res, body.error);
+  try {
+    sendSuccess(
+      res,
+      await acceptSuspensionAppeal(req.actorContext, params.data.userId, params.data.appealId, body.data),
+      "Appeal accepted",
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+accountGovernanceRouter.post("/:userId/appeals/:appealId/reject", adminOnly, async (req, res) => {
+  const params = appealIdParamsSchema.safeParse(req.params);
+  if (!params.success) return sendValidationError(res, params.error);
+  const body = rejectAppealSchema.safeParse(req.body ?? {});
+  if (!body.success) return sendValidationError(res, body.error);
+  try {
+    sendSuccess(
+      res,
+      await rejectSuspensionAppeal(req.actorContext, params.data.userId, params.data.appealId, body.data),
+      "Appeal rejected",
     );
   } catch (err) {
     sendError(res, err);

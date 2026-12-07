@@ -7,6 +7,7 @@ import {
 } from "../services/auth-tokens.js";
 import { ACCESS_TOKEN_COOKIE_NAME } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rate-limiter.js";
+import { loginLimiter } from "../middleware/auth-limiters.js";
 import { resolveCookieSameSite, resolveCookieDomain } from "../config/env.js";
 import { registerSchema, loginSchema, passwordResetRequestSchema, passwordResetSchema } from "../validation/auth.validation.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
@@ -142,12 +143,6 @@ const registerLimiter = createRateLimiter({
   windowMs: 60_000,
   maxRequests: 5,
   keyPrefix: "auth:register:",
-});
-
-const loginLimiter = createRateLimiter({
-  windowMs: 60_000,
-  maxRequests: 10,
-  keyPrefix: "auth:login:",
 });
 
 const refreshLimiter = createRateLimiter({

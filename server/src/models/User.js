@@ -170,6 +170,10 @@ const governanceOutboxEntrySchema = new Schema(
     reason: { type: String, default: undefined },
     safeReason: { type: String, default: undefined },
     references: { type: [governanceOutboxReferenceSchema], default: undefined },
+    // ADR-0015: appeal resolution fields must survive deferred delivery (the outbox copies a fixed field list).
+    outcome: { type: String, default: undefined },
+    remediationRequested: { type: Boolean, default: undefined },
+    remediationInstructions: { type: String, default: undefined },
     occurredAt: { type: Date, required: true },
     enqueuedAt: { type: Date, required: true },
     attempts: { type: Number, min: 0, default: undefined },
@@ -178,6 +182,33 @@ const governanceOutboxEntrySchema = new Schema(
     poison: { type: Boolean, default: undefined },
   },
   { _id: false },
+);
+
+/**
+ * Suspension appeals of the CURRENT suspension cycle (ADR-0015). Bounded (at most
+ * MAX_APPEALS_PER_SUSPENSION, enforced by the atomic filter), reset by the next
+ * HARD_SUSPEND write, readable by the owner through the credential-authenticated
+ * status endpoint and by Admins. Never serialized raw (`select: false`, stripped by
+ * `toJSON`). The unbounded, immutable history is GovernanceEvent.
+ */
+const appealRemediationSchema = new Schema(
+  {
+    requested: { type: Boolean, required: true },
+    instructions: { type: String, default: undefined },
+  },
+  { _id: false },
+);
+const suspensionAppealSchema = new Schema(
+  {
+    status: { type: String, enum: ["OPEN", "ACCEPTED", "REJECTED", "WITHDRAWN"], required: true },
+    statement: { type: String, required: true },
+    submittedAt: { type: Date, required: true },
+    decidedAt: { type: Date, default: undefined },
+    decidedBy: { type: Schema.Types.ObjectId, default: undefined },
+    decisionNote: { type: String, default: undefined },
+    remediation: { type: appealRemediationSchema, default: undefined },
+  },
+  {},
 );
 
 const userSchema = new Schema(
@@ -231,6 +262,8 @@ const userSchema = new Schema(
     accountRestriction: { type: accountRestrictionSchema, default: undefined },
     // Pending governance audit intents (ADR-0014): see governanceOutboxEntrySchema.
     governanceOutbox: { type: [governanceOutboxEntrySchema], default: undefined, select: false },
+    // Current-cycle suspension appeals (ADR-0015): see suspensionAppealSchema.
+    suspensionAppeals: { type: [suspensionAppealSchema], default: undefined, select: false },
     bio: {
       type: String,
       maxlength: BIO_MAX_LENGTH,
@@ -255,6 +288,8 @@ const userSchema = new Schema(
         delete ret.authGeneration;
         // Pending audit intents carry the private governance reason (ADR-0014).
         delete ret.governanceOutbox;
+        // Appeal statement, decision note and remediation instructions are private (ADR-0015 §7).
+        delete ret.suspensionAppeals;
         return ret;
       },
     },
@@ -323,6 +358,16 @@ userSchema.index({ createdAt: -1, _id: -1 }, { name: "user_directory_order" });
 userSchema.index(
   { "governanceOutbox.key": 1 },
   { name: "user_governance_outbox_pending", partialFilterExpression: { "governanceOutbox.key": { $exists: true } } },
+);
+
+// Admin appeal review queue (ADR-0015 §6): LOCATES accounts that currently hold an OPEN appeal. It does not provide the
+// queue order (submittedAt is an array field; the queue extracts the OPEN entry and sorts in the pipeline).
+// `status` is part of the KEY on purpose: measured on MongoDB 7, a partial index whose only key is `submittedAt` is NOT
+// chosen for `{ "suspensionAppeals.status": "OPEN" }` (the planner cannot prove an equality on an array path implies the
+// partial filter, so it scans the collection); with `status` in the key it is used without a hint.
+userSchema.index(
+  { "suspensionAppeals.status": 1, "suspensionAppeals.submittedAt": 1 },
+  { name: "user_open_appeal_queue", partialFilterExpression: { "suspensionAppeals.status": "OPEN" } },
 );
 
 // Approved index: unique email (uniqueness comes from `unique: true` above;
