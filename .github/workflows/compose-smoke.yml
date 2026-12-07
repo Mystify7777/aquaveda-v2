@@ -1,0 +1,112 @@
+name: Docker Compose smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "compose.yaml"
+      - "Dockerfile"
+      - "server/Dockerfile"
+      - "docker/**"
+      - "server/.env.compose.example"
+      - ".env.compose.example"
+      - "playwright.compose.config.ts"
+      - "e2e/**"
+      - ".github/workflows/compose-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compose-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-smoke:
+    name: Compose stack and browser auth (MongoDB 7 / rs0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install browser test dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Create throwaway Compose environment
+        shell: bash
+        run: |
+          ACCESS_SECRET="$(openssl rand -base64 32)"
+          REFRESH_SECRET="$(openssl rand -base64 32)"
+          RECOVERY_SECRET="$(openssl rand -base64 32)"
+          printf 'NEXT_PUBLIC_API_URL=https://api.localhost\n' > .env.compose
+          cat > server/.env.compose <<EOF
+          NODE_ENV=development
+          PORT=5000
+          MONGO_URI=mongodb://mongo:27017/aquaveda_v2_e2e?replicaSet=rs0
+          ALLOWED_ORIGINS=https://localhost
+          COOKIE_SAME_SITE=none
+          COOKIE_DOMAIN=
+          JWT_ACCESS_SECRET=${ACCESS_SECRET}
+          JWT_REFRESH_SECRET=${REFRESH_SECRET}
+          SESSION_RECOVERY_SECRET=${RECOVERY_SECRET}
+          JWT_ACCESS_EXPIRES=15m
+          JWT_REFRESH_EXPIRES=30d
+          FRONTEND_BASE_URL=https://localhost
+          SMTP_HOST=smtp.example.com
+          SMTP_PORT=587
+          SMTP_SECURE=false
+          SMTP_USER=ci
+          SMTP_PASS=ci-only
+          SMTP_FROM=AquaVeda <ci@example.test>
+          EOF
+          {
+            echo "E2E_WEB_ORIGIN=https://localhost"
+            echo "E2E_API_ORIGIN=https://api.localhost"
+            echo "E2E_MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_e2e?replicaSet=rs0&directConnection=true"
+          } >> "$GITHUB_ENV"
+
+      - name: Start Compose stack
+        run: docker compose up --build --detach
+
+      - name: Wait for HTTPS frontend and backend readiness
+        shell: bash
+        run: |
+          for i in {1..90}; do
+            if curl --silent --show-error --fail --insecure https://localhost/ >/dev/null 2>&1 &&
+               curl --silent --show-error --fail --insecure https://api.localhost/api/v1/ready >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --no-color
+          exit 1
+
+      - name: Verify MongoDB replica-set topology
+        run: |
+          docker compose exec -T mongo mongosh --quiet --eval '
+            const hello = db.hello();
+            if (hello.setName !== "rs0" || hello.isWritablePrimary !== true) {
+              throw new Error("MongoDB is not the rs0 writable primary");
+            }
+          '
+
+      - name: Real browser authentication smoke
+        run: npx playwright test --config=playwright.compose.config.ts
+
+      - name: Capture Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop stack and remove CI-only data
+        if: always()
+        run: docker compose down --volumes --remove-orphans
