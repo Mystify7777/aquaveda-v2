@@ -271,20 +271,26 @@ describe("Markdown headings and tables", () => {
 
 
 
-  it("keeps escaped pipes inside one cell, including even and odd backslash runs", () => {
-    const parsed = parseUserText(
+  it("keeps escaped pipes inside one cell and splits only after even backslash runs", () => {
+    const escaped = parseUserText(
       "| Source | Method |\\n|---|---|\\n| Water \\| Irrigation | Field |",
     );
-    expect(parsed).toMatchObject([{
+    expect(escaped).toMatchObject([{
       type: "table",
       rows: [[[{ type: "text", text: "Water | Irrigation" }], [{ type: "text", text: "Field" }]]],
     }]);
 
-    // Two backslashes do not escape the delimiter; three do.
-    expect(parseUserText("| A | B |\\n|---|---|\\n| left\\\\| right | value |")[0]).toMatchObject({
+    const evenRun = parseUserText(
+      "| First | Second | Third |\\n|---|---|---|\\n| left\\\\| right | value |",
+    );
+    expect(evenRun).toMatchObject([{
       type: "table",
-      rows: [[[{ type: "text", text: "left\\\\ " }], [{ type: "text", text: "right" }, { type: "text", text: "value" }]]],
-    });
+      rows: [[
+        [{ type: "text", text: "left\\\\ " }],
+        [{ type: "text", text: "right" }],
+        [{ type: "text", text: "value" }],
+      ]],
+    }]);
   });
 
   it("flattens table cells in card previews without exposing separator syntax", () => {
