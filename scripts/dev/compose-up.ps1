@@ -47,9 +47,8 @@ try {
 
     $ready = $false
     for ($attempt = 0; $attempt -lt 90; $attempt++) {
-        docker compose exec -T mongo mongosh --quiet --eval "db.hello().isWritablePrimary" 2>$null |
-            Select-String -Quiet "true"
-        if ($LASTEXITCODE -eq 0) {
+        $primary = docker compose exec -T mongo mongosh --quiet --eval "db.hello().isWritablePrimary" 2>$null
+        if ($LASTEXITCODE -eq 0 -and ($primary | Out-String).Trim() -eq "true") {
             $ready = $true
             break
         }
@@ -62,11 +61,13 @@ try {
     }
 
     # Trigger Caddy's local certificate creation before exporting its trust root.
+    $httpsReady = $false
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         curl.exe --silent --show-error --fail --insecure https://localhost/ | Out-Null
-        if ($LASTEXITCODE -eq 0) { break }
+        if ($LASTEXITCODE -eq 0) { $httpsReady = $true; break }
         Start-Sleep -Seconds 2
     }
+    if (-not $httpsReady) { throw "HTTPS frontend did not become ready. Inspect: docker compose logs https-proxy web" }
 
     $certDirectory = Join-Path $env:LOCALAPPDATA "AquaVeda"
     New-Item -ItemType Directory -Force -Path $certDirectory | Out-Null
@@ -84,7 +85,7 @@ try {
     Write-Host "API:      https://localhost:5443"
     Write-Host "MongoDB:  localhost:27017 (rs0)"
     Write-Host ""
-    Write-Host "Open a new browser window. If api.localhost does not resolve, add 127.0.0.1 api.localhost to the Windows hosts file."
+    Write-Host "Open a new browser window at https://localhost. The API is https://localhost:5443."
     Write-Host "Stop without deleting data: docker compose down"
     Write-Host "Delete all local data:       docker compose down -v"
 }
