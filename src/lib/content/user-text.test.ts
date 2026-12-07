@@ -286,7 +286,7 @@ describe("Markdown headings and tables", () => {
     expect(evenRun).toMatchObject([{
       type: "table",
       rows: [[
-        [{ type: "text", text: "left\\\\ " }],
+        [{ type: "text", text: "left\\\\" }],
         [{ type: "text", text: "right" }],
         [{ type: "text", text: "value" }],
       ]],
