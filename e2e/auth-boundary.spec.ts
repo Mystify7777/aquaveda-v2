@@ -81,6 +81,20 @@ test.describe("authenticated route boundary", () => {
     expect(cookiesAfterRegister.some((cookie) => cookie.name === "access_token")).toBeTruthy();
     expect(authPathCookiesAfterRegister.some((cookie) => cookie.name === "refresh_token")).toBeTruthy();
 
+
+    // Exercise the actual refresh endpoint over the browser's cross-origin,
+    // credentialed connection. This must work with the configured HttpOnly
+    // Secure cookies, not just prove that the browser stored their names.
+    const refreshResult = await page.evaluate(async (apiOrigin) => {
+      const response = await fetch(`${apiOrigin}/api/v1/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      return { status: response.status, body: await response.json() };
+    }, API_ORIGIN);
+    expect(refreshResult.status).toBe(200);
+    expect(refreshResult.body.success).toBe(true);
+
     await page.getByRole("button", { name: "Sign out" }).first().click();
 
     await page.goto("/auth/login");
