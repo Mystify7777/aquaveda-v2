@@ -245,4 +245,15 @@ The backend container does not start until the `mongo-init` one-shot service has
 
 ### Local Admin provisioning with Compose
 
-The existing Admin provisioner intentionally refuses non-loopback MongoDB hosts and any database that does not end in `_dev`. It must not be run against `mongodb://mongo:27017` from the host. For Compose, run the provisioner from inside the backend container with an explicit one-off environment overriding only `MONGO_URI` to a loopback URI that resolves inside that container is not possible because `127.0.0.1` refers to the backend container, not MongoDB. Therefore use a host-native MongoDB URI with `directConnection=true` and a local port-forward/proxy only when the guard can still verify a loopback host; do not bypass the guard or modify the provisioner to accept arbitrary service names. (A dedicated safe Compose provisioning path is not implemented by this issue unless a separate narrowly scoped guard-preserving design is added.)
+The existing Admin provisioner remains unchanged and fail-closed. Run it **on the host** (not inside the backend container) against the published MongoDB port using the host-loopback URI, which satisfies the existing guard and reaches the same Compose database:
+
+```powershell
+$env:ALLOW_DEV_ADMIN_PROVISIONING = "true"
+$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true"
+$env:ADMIN_BOOTSTRAP_EMAIL = "admin@example.test"
+$env:ADMIN_BOOTSTRAP_PASSWORD = "<choose a local password>"
+$env:ADMIN_BOOTSTRAP_NAME = "Local Admin"
+npm --prefix server run provision:admin
+```
+
+Use independent local secrets and keep them out of Git. The database name still ends in `_dev`, the host is loopback, and no provisioning guard is bypassed. On PowerShell, clear the temporary variables after use with `Remove-Item Env:...`; on Bash, prefix the command with the environment variables instead.
