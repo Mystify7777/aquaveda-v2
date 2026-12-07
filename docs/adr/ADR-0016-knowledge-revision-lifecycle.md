@@ -57,6 +57,8 @@ Add a dedicated collection with:
 
 Create a unique index on (knowledgeId, revisionNumber), and an index supporting lookup by knowledgeId and revisionNumber. The collection stores submitted snapshots only; it does not store mutable drafts. A submitted snapshot is immutable from creation. Its current lifecycle state is derived from the parent Knowledge pointers and reviewHistory, not by mutating the snapshot.
 
+Immutability is enforced at multiple boundaries: Mongoose schema fields use immutable options where supported; the repository exposes create/read operations but no update, replace, or upsert mutation operation; and deletion is available only to the guarded orphan collector described below. Tests must prove that supported persistence paths cannot alter submitted content or provenance after insertion.
+
 A rejected snapshot remains stored. Editing it creates a new working revision with a new revisionNumber; it never changes the rejected snapshot.
 
 ### Review history
@@ -108,7 +110,13 @@ Approve and reject requests identify both revisionId and revisionNumber. The ser
 No multi-document transaction is required for publication or review decisions.
 
 - Draft saves are one conditional update to Knowledge, filtered by the current working revision number and editVersion. A stale editor receives a state-race response.
-- Submission creates the immutable snapshot first, then conditionally changes the parent pointer. If the parent update fails, the newly created unreferenced snapshot is deleted best-effort. A process interruption between those writes can leave an orphan snapshot, but it cannot become public or enter the review queue because no Knowledge document references it. Add a maintenance cleanup for old unreferenced snapshots.
+- Submission creates the immutable snapshot first, then conditionally changes the parent pointer using the exact working revision number and editVersion. Snapshot insertion has explicit ownership: the request records whether it inserted the document or encountered an existing document after a duplicate-key result. A request that reused an existing snapshot never owns it and must never delete it as compensation.
+- Duplicate-key handling is content-aware idempotency, not blind reuse. Load the existing snapshot and compare every immutable field against the expected submission: knowledgeId, revisionNumber, authorId, title, body, category, topics, region, regionKey, submittedAt, and any immutable provenance/idempotency metadata. Reuse only on exact equality. Any mismatch is an integrity/idempotency conflict; fail closed without overwriting or deleting the existing snapshot.
+- Do not perform request-path deletion when the parent pointer update fails. Leave an unreferenced snapshot for deferred garbage collection; request-path cleanup is not part of submission correctness. A process interruption between insert and parent update may therefore leave an orphan, but it cannot become public or enter the review queue without a parent pointer.
+- A bounded orphan collector may delete only snapshots older than a configured grace period and only after a fresh query confirms that no Knowledge document references the exact snapshot _id through pendingRevisionId, publishedRevisionId, or latestRejectedRevisionId. Recheck immediately before deletion; use bounded batches and make repeated runs idempotent. The collector must never delete by knowledgeId/revisionNumber alone.
+- Because the reference check and delete are separate cross-collection operations, they are not atomic. The required ordering invariant is: a submission may attach a duplicate/reused snapshot only while it is younger than the collector grace period; an older unreferenced snapshot is not reusable and submission fails closed until the collector removes it, after which a fresh submission may insert a new snapshot. The grace period must exceed the enforced maximum lifetime of an in-flight submission attempt. A submission attempt must not resume and attach a snapshot after that maximum lifetime. This prevents a new reference from being created after a collector has established eligibility. The collector rechecks references immediately before deletion, and no code path may attach a grace-expired snapshot.
+- The unique (knowledgeId, revisionNumber) index remains the final duplicate arbiter. Same-revision simultaneous submissions must be tested against real MongoDB, including insert-owner/winner and duplicate-reuser/loser outcomes, failed parent updates, collector-versus-reference races, and retries after the grace boundary.
+- Enforce snapshot immutability in the persistence layer: define immutable snapshot fields with Mongoose immutable schema options where supported; expose insert/read repository operations only (no update/replace/upsert mutation API); keep deletion exclusive to the guarded orphan collector; and test that all supported write paths reject or cannot express snapshot mutation.
 - Approval is one conditional Knowledge update. The filter includes the exact pendingRevisionId and revisionNumber. The same atomic write promotes the snapshot into public fields, updates publishedRevisionId, clears the pending pointer, and appends the revision-specific review decision.
 - Rejection is one conditional Knowledge update that clears the pending pointer, records the revision-specific decision, and leaves all published fields untouched.
 - Starting a new working revision requires no current working or pending revision and a matching revisionSequence. Increment revisionSequence in the same parent update.
@@ -154,7 +162,9 @@ Set revisionSequence consistently. Use the unique (knowledgeId, revisionNumber) 
 
 ## Failure handling and cleanup
 
-A stale edit, submit, or review decision is a state race, not an authorization success. A missing or foreign revision reference is not found. A pending revision pointer whose snapshot is missing is an integrity failure and must fail closed; it must never fall back to mutable root fields for review. Unreferenced submitted snapshots are not public and may be removed by a bounded maintenance cleanup after a safety grace period.
+A stale edit, submit, or review decision is a state race, not an authorization success. A missing or foreign revision reference is not found. A pending revision pointer whose snapshot is missing is an integrity failure and must fail closed; it must never fall back to mutable root fields for review.
+
+Orphan cleanup is deferred maintenance, not request-path rollback. The collector uses a grace period longer than the maximum permitted submission-attempt lifetime, bounded batches, exact _id reference checks across pendingRevisionId, publishedRevisionId, and latestRejectedRevisionId, and an immediate pre-delete recheck. It is idempotent and safe to rerun. Submissions must refuse to attach a grace-expired snapshot, even if its content matches; they wait for collection and then retry as a fresh insert. Since MongoDB does not make the cross-collection reference check plus delete atomic, this age/attach ordering invariant is mandatory. The implementation must enforce the submission-attempt lifetime rather than relying on a comment or client timeout.
 
 ## Consequences
 
@@ -167,7 +177,7 @@ Positive:
 
 Trade-offs:
 - The model adds a KnowledgeRevision collection and a parent-pointer join for workflow reads.
-- Submission has a safe orphan-cleanup concern because snapshot insertion and parent-pointer update are separate writes.
+- Submission can leave orphan snapshots because snapshot insertion and parent-pointer update are separate writes; bounded deferred collection is required. The collector's safety depends on the enforced grace-period/maximum-attempt-lifetime ordering invariant because cross-collection reference-check plus delete is not atomic.
 - Review history remains embedded and retains ADR-0005's existing capacity assumption; its size should be monitored.
 - Legacy decisions cannot be linked to exact old content because V2 did not retain those snapshots.
 
