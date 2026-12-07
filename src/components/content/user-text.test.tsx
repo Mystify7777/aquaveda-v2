@@ -140,6 +140,20 @@ describe("consistent rendering across Issue and Knowledge surfaces", () => {
     expect(a.querySelectorAll("li")).toHaveLength(4);
   });
 
+
+
+  it("keeps the shared heading hierarchy explicit for legacy Issue descriptions", () => {
+    const legacyDescription = "# Incident overview\\n## Cause\\n### Field observations";
+    const { container } = render(<IssueDetail issue={issue(legacyDescription)} />);
+    const headings = contentOf(container).querySelectorAll("h1, h2, h3, h4");
+    expect([...headings].map((heading) => heading.tagName)).toEqual(["H2", "H2", "H3"]);
+    expect([...headings].map((heading) => heading.textContent)).toEqual([
+      "Incident overview",
+      "Cause",
+      "Field observations",
+    ]);
+  });
+
   it("hostile content is inert on every surface", () => {
     const evil = "<script>window.__pwned=1</script>\n\n- <img src=x onerror=window.__pwned=1>\n- [a](javascript:1)";
     for (const { container } of [
