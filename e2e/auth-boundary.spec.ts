@@ -79,7 +79,7 @@ test.describe("authenticated route boundary", () => {
     for (const [path, heading] of PROTECTED_PAGES) {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: heading })).toHaveCount(0);
     }
   });
