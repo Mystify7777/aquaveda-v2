@@ -28,6 +28,20 @@ function canonical(value) {
 }
 function sameValue(left, right) { return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right)); }
 
+function sourceFingerprint(document) {
+  const fields = [
+    "_id", "status", "author", "title", "body", "category", "topics",
+    "region", "regionKey", "createdAt", "updatedAt", "reviewHistory",
+    "publishedRevisionId", "pendingRevisionId", "latestRejectedRevisionId",
+    "workingRevision", "revisionSequence", "submissionLease",
+  ];
+  const source = Object.fromEntries(fields.map((field) => [
+    field,
+    Object.hasOwn(document, field) ? document[field] : undefined,
+  ]));
+  return JSON.stringify(canonical(source));
+}
+
 function snapshotFromLegacy(document) {
   const snapshot = {
     knowledgeId: document._id, revisionNumber: 1, authorId: document.author,
@@ -186,6 +200,7 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   const summary = { mode: apply ? "apply" : "dry-run", scanned: 0, eligible: 0, alreadyMigrated: 0,
     insertedSnapshots: 0, reusedSnapshots: 0, attachedParents: 0, conflicted: 0, failed: 0 };
   const eligibleIds = new Set();
+  const sourceFingerprints = new Map();
   if (reportFile) {
     await mkdir(dirname(resolve(reportFile)), { recursive: true });
     await writeExclusive(resolve(reportFile), `${JSON.stringify({ type: "knowledge-revision-migration", startedAt: new Date().toISOString(), mode: summary.mode })}\n`);
@@ -200,6 +215,7 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
     if (result.state === "eligible") {
       summary.eligible += 1;
       eligibleIds.add(String(document._id));
+      sourceFingerprints.set(String(document._id), sourceFingerprint(document));
     } else if (result.state === "migrated") {
       summary.alreadyMigrated += 1;
     } else {
@@ -216,16 +232,18 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   // This does not replace the operator's required write pause, but narrows the
   // gap and ensures every source still matches the preflight classification.
   for await (const document of Knowledge.collection.find({}).sort({ _id: 1 })) {
-    const result = await preflightDocument(document);
-    const wasEligible = eligibleIds.has(String(document._id));
-    if ((wasEligible && result.state !== "eligible") || (!wasEligible && result.state !== "migrated")) {
+    const id = String(document._id);
+    if (!eligibleIds.has(id)) continue;
+    const currentFingerprint = sourceFingerprint(document);
+    const expectedFingerprint = sourceFingerprints.get(id);
+    if (currentFingerprint !== expectedFingerprint) {
       summary.conflicted += 1;
       await appendReport(reportFile, {
         type: "preflight-drift",
-        id: String(document._id),
-        expected: wasEligible ? "eligible" : "migrated",
-        actual: result.state,
-        reason: result.reason ?? "source-changed-during-preflight",
+        id,
+        expected: "unchanged-source-snapshot",
+        actual: "changed-source-snapshot",
+        reason: "source-changed-between-preflight-and-apply",
       });
     }
   }
