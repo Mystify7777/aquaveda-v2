@@ -916,3 +916,8 @@ open Phase G re-confirmation together. (An earlier draft of this
 document cited 128 tests; that was an arithmetic error against the
 actual reported run, corrected here.) Authentication (Phases A–H) is
 now fully complete, reviewed, and verified.
+
+
+## Issue #290 — Knowledge revision lifecycle
+
+**Design proposal drafted; implementation not started pending ADR review.** ADR-0016 proposes stable published Knowledge content, an embedded optimistic-concurrency working revision, immutable submitted snapshots in KnowledgeRevision, and revision-specific append-only review decisions. Public DTOs remain approved-only. See `docs/adr/ADR-0016-knowledge-revision-lifecycle.md`. Do not implement the lifecycle until this proposal is reviewed and accepted.
