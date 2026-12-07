@@ -249,7 +249,7 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
     }
   }
   if (batch.length && summary.failed === 0 && summary.conflicted === 0) await applyBatch(batch, summary, reportFile);
-  const complete = summary.failed === 0 && summary.conflicted === 0 && summary.attachedParents + summary.alreadyMigrated >= summary.eligible;
+  const complete = summary.failed === 0 && summary.conflicted === 0 && secondPassEligible === summary.eligible && summary.attachedParents + summary.alreadyMigrated >= summary.scanned;
   const result = { summary, backup, blocked: !complete };
   await appendReport(reportFile, { type: complete ? "migration-complete" : "migration-stopped", completedAt: new Date().toISOString(), ...result });
   return result;
