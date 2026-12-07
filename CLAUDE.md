@@ -916,3 +916,8 @@ open Phase G re-confirmation together. (An earlier draft of this
 document cited 128 tests; that was an arithmetic error against the
 actual reported run, corrected here.) Authentication (Phases A–H) is
 now fully complete, reviewed, and verified.
+
+
+## Issue #290 — Knowledge revision lifecycle
+
+**Design proposal under architectural correction; implementation not started.** ADR-0016 proposes stable published Knowledge content, an embedded optimistic-concurrency working revision, immutable submitted snapshots in KnowledgeRevision, and revision-specific append-only review decisions. Public DTOs remain approved-only. Submission uses insert ownership and exact content/provenance comparison for duplicate-key idempotency; reused snapshots are never deleted. Failed submissions leave orphans for bounded deferred collection. The collector checks all three parent references by exact snapshot _id, rechecks immediately before deletion, and relies on an enforced grace period longer than the durable parent submissionLease lifetime; snapshot attachment requires the same lease token and an unexpired lease in the conditional Knowledge update. Grace-expired snapshots cannot be reused. This ordering is required because cross-collection reference-check plus delete is not atomic. Snapshot write paths are insert/read only; guarded collector is the sole deletion path. See `docs/adr/ADR-0016-knowledge-revision-lifecycle.md`. Keep ADR-0016 Proposed and do not implement the lifecycle until this proposal is reviewed and accepted.
