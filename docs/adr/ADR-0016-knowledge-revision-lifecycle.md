@@ -51,7 +51,8 @@ Add a dedicated collection with:
 - revisionNumber: monotonically increasing number within that article.
 - authorId: the immutable article owner at submission time.
 - title, body, category, topics, region, regionKey: complete submitted content and discovery metadata.
-- submittedAt: immutable submission timestamp.
+- submittedAt: immutable submission timestamp for new revisions. It is nullable for migrated legacy snapshots whose original submission time was never stored.
+- legacySourceUpdatedAt: original Knowledge.updatedAt for a migrated snapshot, when applicable; this is provenance, not a claimed submission time.
 - createdAt: persistence timestamp.
 
 Create a unique index on (knowledgeId, revisionNumber), and an index supporting lookup by knowledgeId and revisionNumber. The collection stores submitted snapshots only; it does not store mutable drafts. A submitted snapshot is immutable from creation. Its current lifecycle state is derived from the parent Knowledge pointers and reviewHistory, not by mutating the snapshot.
@@ -145,6 +146,8 @@ Add an idempotent migration for existing Knowledge documents:
 - approved: create or reuse a version-1 immutable snapshot and set publishedRevisionId; leave top-level public fields unchanged.
 - pending_review: create or reuse a version-1 immutable snapshot and set pendingRevisionId.
 - rejected: create or reuse a version-1 immutable snapshot and set latestRejectedRevisionId.
+
+For all migrated snapshots, set submittedAt to null unless an exact submission timestamp is independently available; retain the source document's updatedAt as legacySourceUpdatedAt. Do not relabel a review-decision timestamp as a submission timestamp.
 - draft: initialize workingRevision from the existing draft fields at revision number 1.
 
 Set revisionSequence consistently. Use the unique (knowledgeId, revisionNumber) index and upsert semantics so rerunning after an interrupted migration does not duplicate snapshots. Do not rewrite or fabricate revision references on legacy reviewHistory entries. New decisions carry exact revision references.
