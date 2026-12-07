@@ -77,6 +77,27 @@ function exactFieldFilter(document, field) {
 
 function sourceIdentityFilter(document) {
   const filter = {
+    _id: document._id,
+    status: document.status,
+    publishedRevisionId: { $in: [null] },
+    pendingRevisionId: { $in: [null] },
+    latestRejectedRevisionId: { $in: [null] },
+    workingRevision: { $in: [null] },
+    revisionSequence: { $in: [null, 0] },
+    submissionLease: { $in: [null] },
+  };
+  for (const field of ["author", "title", "body", "category", "topics", "region", "regionKey", "updatedAt", "reviewHistory"]) {
+    Object.assign(filter, exactFieldFilter(document, field));
+  }
+  return filter;
+}
+
+function exactFieldFilter(document, field) {
+  return Object.hasOwn(document, field) ? { [field]: document[field] } : { [field]: { $exists: false } };
+}
+
+function sourceIdentityFilter(document) {
+  const filter = {
     _id: document._id, status: document.status,
     publishedRevisionId: { $in: [null] }, pendingRevisionId: { $in: [null] },
     latestRejectedRevisionId: { $in: [null] }, workingRevision: { $in: [null] },
@@ -130,8 +151,13 @@ async function preflightDocument(document) {
   if (document.author == null || typeof document.title !== "string" || typeof document.body !== "string") {
     return { state: "conflict", reason: "missing-required-legacy-fields" };
   }
-  const snapshot = snapshotFromLegacy(document);
   if (!hasAnyRevisionState(document)) {
+    if (document.status === "draft") {
+      const orphanCount = await KnowledgeRevision.countDocuments({ knowledgeId: document._id, revisionNumber: 1 });
+      if (orphanCount > 0) return { state: "conflict", reason: "draft-has-unexpected-submitted-snapshot" };
+      return { state: "eligible", snapshot: null, existingSnapshot: false };
+    }
+    const snapshot = snapshotFromLegacy(document);
     const count = await KnowledgeRevision.countDocuments({ knowledgeId: document._id, revisionNumber: 1 });
     if (count > 1) return { state: "conflict", reason: "duplicate-revision-number-records" };
     const existing = count === 1 ? await findKnowledgeRevisionByNumber(document._id, 1) : null;
@@ -201,9 +227,21 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
   await appendReport(reportFile, { type: "indexes-verified", index: "knowledge_revision_knowledge_number_unique" });
 
   const batch = [];
+  let secondPassEligible = 0;
   for await (const document of Knowledge.collection.find({}).sort({ _id: 1 })) {
     const preflight = await preflightDocument(document);
-    if (preflight.state !== "eligible") continue;
+    if (preflight.state === "migrated") {
+      summary.alreadyMigrated += 1;
+      secondPassEligible += 1;
+      await appendReport(reportFile, { type: "record-already-migrated", id: String(document._id), phase: "apply-recheck" });
+      continue;
+    }
+    if (preflight.state !== "eligible") {
+      summary.conflicted += 1;
+      await appendReport(reportFile, { type: "record-conflict", id: String(document._id), reason: "source-changed-after-preflight" });
+      break;
+    }
+    secondPassEligible += 1;
     batch.push({ document, snapshot: preflight.snapshot, existingSnapshot: preflight.existingSnapshot });
     if (batch.length >= BATCH_SIZE) {
       await applyBatch(batch, summary, reportFile); batch.length = 0;
@@ -220,25 +258,10 @@ export async function migrateKnowledgeRevisions({ apply = false, backupDir = nul
 async function applyBatch(items, summary, reportFile) {
   for (const { document, snapshot, existingSnapshot } of items) {
     try {
-      let revision = existingSnapshot ? await findKnowledgeRevisionByNumber(document._id, 1) : null;
-      if (revision) {
-        const mismatches = compareSnapshot(revision, snapshot);
-        if (mismatches.length) {
-          summary.conflicted += 1;
-          await appendReport(reportFile, { type: "record-conflict", id: String(document._id), reason: "duplicate-snapshot-content-mismatch", fields: mismatches });
-          return;
-        }
-        summary.reusedSnapshots += 1;
-      } else {
-        try {
-          revision = await insertKnowledgeRevision(snapshot);
-          summary.insertedSnapshots += 1;
-        } catch (error) {
-          if (error?.code !== 11000) throw error;
-          // Unique-index race: re-read, then compare the complete immutable
-          // content/provenance. A duplicate is never blindly accepted.
-          revision = await findKnowledgeRevisionByNumber(document._id, 1);
-          if (!revision) throw error;
+      let revision = null;
+      if (document.status !== "draft") {
+        revision = existingSnapshot ? await findKnowledgeRevisionByNumber(document._id, 1) : null;
+        if (revision) {
           const mismatches = compareSnapshot(revision, snapshot);
           if (mismatches.length) {
             summary.conflicted += 1;
@@ -246,26 +269,42 @@ async function applyBatch(items, summary, reportFile) {
             return;
           }
           summary.reusedSnapshots += 1;
+        } else {
+          try {
+            revision = await insertKnowledgeRevision(snapshot);
+            summary.insertedSnapshots += 1;
+          } catch (error) {
+            if (error?.code !== 11000) throw error;
+            revision = await findKnowledgeRevisionByNumber(document._id, 1);
+            if (!revision) throw error;
+            const mismatches = compareSnapshot(revision, snapshot);
+            if (mismatches.length) {
+              summary.conflicted += 1;
+              await appendReport(reportFile, { type: "record-conflict", id: String(document._id), reason: "duplicate-snapshot-content-mismatch", fields: mismatches });
+              return;
+            }
+            summary.reusedSnapshots += 1;
+          }
         }
       }
 
-      const patch = pointerPatch(document.status, revision._id, document);
+      const patch = pointerPatch(document.status, revision?._id ?? null, document);
       const update = await Knowledge.collection.updateOne(sourceIdentityFilter(document), { $set: patch });
       if (update.modifiedCount === 1) {
         summary.attachedParents += 1;
-        await appendReport(reportFile, { type: "record-migrated", id: String(document._id), revisionId: String(revision._id), status: document.status });
+        await appendReport(reportFile, { type: "record-migrated", id: String(document._id), revisionId: revision ? String(revision._id) : null, status: document.status });
         continue;
       }
 
       const latest = await Knowledge.collection.findOne({ _id: document._id });
-      const expected = pointerPatch(document.status, revision._id, document);
+      const expected = pointerPatch(document.status, revision?._id ?? null, document);
       const exact = latest && latest.revisionSequence === 1 &&
         Object.entries(expected).every(([key, value]) => sameValue(latest[key], value)) &&
         sameValue(latest.title, document.title) && sameValue(latest.body, document.body) &&
         sameValue(latest.reviewHistory, document.reviewHistory);
       if (exact) {
         summary.alreadyMigrated += 1;
-        await appendReport(reportFile, { type: "record-already-migrated", id: String(document._id), revisionId: String(revision._id) });
+        await appendReport(reportFile, { type: "record-already-migrated", id: String(document._id), revisionId: revision ? String(revision._id) : null });
       } else {
         summary.conflicted += 1;
         await appendReport(reportFile, { type: "record-conflict", id: String(document._id), reason: "parent-changed-during-migration" });
