@@ -33,7 +33,6 @@ services:
     environment:
       NODE_ENV: development
       PORT: "5000"
-      MONGO_URI: mongodb://mongo:27017/aquaveda_v2_dev?replicaSet=rs0
       ALLOWED_ORIGINS: https://localhost
       COOKIE_SAME_SITE: none
       COOKIE_DOMAIN: ""
