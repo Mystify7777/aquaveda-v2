@@ -19,7 +19,8 @@ try {
         $serverEnv = Get-Content "server/.env.compose.example" -Raw
         $newSecret = {
             $bytes = New-Object byte[] 32
-            [Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
             [Convert]::ToBase64String($bytes)
         }
         $serverEnv = $serverEnv.Replace(
@@ -80,7 +81,7 @@ try {
     Write-Host ""
     Write-Host "Compose stack is running."
     Write-Host "Frontend: https://localhost"
-    Write-Host "API:      https://api.localhost"
+    Write-Host "API:      https://localhost:5443"
     Write-Host "MongoDB:  localhost:27017 (rs0)"
     Write-Host ""
     Write-Host "Open a new browser window. If api.localhost does not resolve, add 127.0.0.1 api.localhost to the Windows hosts file."
