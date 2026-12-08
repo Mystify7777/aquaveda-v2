@@ -171,7 +171,7 @@ describe("IssueActionBar — input", () => {
     await user.click(await screen.findByRole("button", { name: "Grant remediation" }));
     await user.type(screen.getByRole("combobox", { name: /find grantee by display name/i }), "As");
     const option = await screen.findByRole("option", { name: /Asha Kumar/ });
-    expect(option.parentElement).toHaveClass("flex-col", "sm:flex-row");
+    expect(option).toHaveClass("flex", "flex-col", "sm:flex-row", "sm:items-center", "sm:justify-between");
     await user.click(option);
     await user.click(screen.getByRole("button", { name: "Copy user ID" }));
     expect(writeText).toHaveBeenCalledWith("507f1f77bcf86cd799439012");

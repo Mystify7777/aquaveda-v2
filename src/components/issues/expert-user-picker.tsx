@@ -135,7 +135,7 @@ export function ExpertUserPicker({
                 id={id + "-option-" + index}
                 role="option"
                 aria-selected={activeIndex === index}
-                className="cursor-pointer rounded-md px-2 py-2 text-sm hover:bg-muted"
+                className="flex cursor-pointer flex-col gap-1 rounded-md px-2 py-2 text-sm hover:bg-muted sm:flex-row sm:items-center sm:justify-between"
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => choose(user)}
