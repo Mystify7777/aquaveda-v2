@@ -35,9 +35,9 @@ export function ExpertUserPicker({
       return;
     }
     const controller = new AbortController();
+    setLoading(true);
+    setSearchError(null);
     const timer = window.setTimeout(() => {
-      setLoading(true);
-      setSearchError(null);
       void searchUsersForExpert(normalized, { signal: controller.signal })
         .then((page) => {
           setResults(page.items);
@@ -122,7 +122,7 @@ export function ExpertUserPicker({
       {!selected && results.length > 0 && (
         <ul id={id + "-options"} role="listbox" aria-label="Matching users" className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-1">
           {results.map((user, index) => (
-            <li key={user.id} className="flex items-center gap-2 rounded-md px-2 py-1">
+            <li key={user.id} className="flex flex-col gap-2 rounded-md px-2 py-2 sm:flex-row sm:items-center">
               <button
                 id={id + "-option-" + index}
                 type="button"
@@ -134,7 +134,7 @@ export function ExpertUserPicker({
                 disabled={disabled}
               >
                 <span className="block truncate font-medium">{user.name}</span>
-                <span className="text-muted-foreground text-xs">{user.role}</span>
+                <span className="text-muted-foreground text-xs">{user.role} · ID ending {user.id.slice(-6)}</span>
               </button>
               <Button type="button" size="sm" variant="outline" onClick={() => void copyId(user.id)} disabled={disabled}>
                 Copy ID
