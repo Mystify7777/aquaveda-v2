@@ -20,6 +20,7 @@ import { expertApplicationRouter } from "./routes/expert-application.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import { dashboardRouter } from "./routes/dashboard.routes.js";
 import { accountGovernanceRouter } from "./routes/account-governance.routes.js";
+import { identityRouter } from "./routes/identity.routes.js";
 import { suspensionAppealRouter } from "./routes/suspension-appeal.routes.js";
 import { appealReviewRouter } from "./routes/appeal-review.routes.js";
 import { sendError } from "./http/respond.js";
@@ -192,6 +193,7 @@ export function createApp() {
   app.use("/api/v1/dashboard", dashboardRouter);
   app.use("/api/v1/expert-application", expertApplicationRouter);
   app.use("/api/v1/accounts", accountGovernanceRouter);
+  app.use("/api/v1/identity", identityRouter);
   // Admin appeal review queue (ADR-0015): behind accountStateMiddleware, so a suspended Admin is blocked here too.
   app.use("/api/v1/appeals", appealReviewRouter);
 

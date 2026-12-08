@@ -7,6 +7,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ExpertUserPicker } from "@/components/issues/expert-user-picker";
 import { executeIssueAction, getIssueWorkflow, type IssueWorkflow } from "@/lib/api/issue-workflow";
 import { useApiResource } from "@/lib/api/use-api-resource";
 import {
@@ -74,21 +75,12 @@ function ActionForm({
       )}
       {spec.grantee && (
         <div className="space-y-1">
-          <label className="text-sm font-medium" htmlFor={`${uid}-grantee`}>Grantee user ID</label>
-          <Input
-            id={`${uid}-grantee`}
+          <ExpertUserPicker
             value={input.granteeId}
-            onChange={(e) => edit("granteeId", e.target.value)}
-            aria-invalid={Boolean(errors.granteeId)}
-            aria-describedby={errors.granteeId ? `${uid}-grantee-err` : undefined}
+            onChange={(id) => edit("granteeId", id)}
             disabled={pending}
-            autoComplete="off"
+            error={errors.granteeId}
           />
-          {errors.granteeId && (
-            <p id={`${uid}-grantee-err`} role="alert" className="text-sm">
-              {errors.granteeId}
-            </p>
-          )}
         </div>
       )}
       {spec.consequence && (

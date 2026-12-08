@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/lib/api/identity", () => ({ searchUsersForExpert: vi.fn() }));
 vi.mock("@/lib/api/issue-workflow", () => ({
   getIssueWorkflow: vi.fn(),
   executeIssueAction: vi.fn(),
@@ -11,11 +12,13 @@ vi.mock("@/lib/api/issue-workflow", () => ({
 
 import { ApiError, type ApiErrorKind } from "@/lib/api/client";
 import { executeIssueAction, getIssueWorkflow } from "@/lib/api/issue-workflow";
+import { searchUsersForExpert } from "@/lib/api/identity";
 import { ACTION_SPECS, WORKFLOW_ACTIONS } from "@/lib/issues/issue-actions";
 import { IssueActionBar } from "./issue-action-bar";
 
 const getWf = vi.mocked(getIssueWorkflow);
 const exec = vi.mocked(executeIssueAction);
+const searchUsers = vi.mocked(searchUsersForExpert);
 
 function apiError(kind: ApiErrorKind, status: number, code: string) {
   return new ApiError("RAW BACKEND TEXT", kind, status || undefined, code || undefined);
@@ -140,15 +143,39 @@ describe("IssueActionBar — input", () => {
     expect(exec).not.toHaveBeenCalled();
   });
 
-  it("rejects malformed grantee id", async () => {
+  it("selects a grantee with keyboard navigation and submits the stable ID", async () => {
     getWf.mockResolvedValue(wf("remediation.grant"));
+    searchUsers.mockResolvedValue({ items: [{ id: "507f1f77bcf86cd799439011", name: "Asha Kumar", role: "USER" }], page: 1, limit: 10, total: 1, totalPages: 1 });
+    exec.mockResolvedValue({ issue: {}, workflow: wf() });
     render(<IssueActionBar issueId="i1" />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Grant remediation" }));
-    await user.type(screen.getByLabelText(/grantee user id/i), "nope");
+    const picker = screen.getByRole("combobox", { name: /find grantee by display name/i });
+    await user.type(picker, "As");
+    const option = await screen.findByRole("option", { name: /Asha Kumar/ });
+    expect(option).toBeVisible();
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(screen.getByText("Asha Kumar")).toBeVisible();
+    expect(screen.getByText("507f1f77bcf86cd799439011")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Confirm grant" }));
-    expect(await screen.findByRole("alert")).toBeVisible();
-    expect(exec).not.toHaveBeenCalled();
+    await waitFor(() => expect(exec).toHaveBeenCalledWith("i1", "remediation.grant", expect.objectContaining({ granteeId: "507f1f77bcf86cd799439011" })));
+  });
+
+  it("supports pointer selection and copies the exact user ID with feedback", async () => {
+    getWf.mockResolvedValue(wf("remediation.grant"));
+    searchUsers.mockResolvedValue({ items: [{ id: "507f1f77bcf86cd799439012", name: "Asha Kumar", role: "EXPERT" }], page: 1, limit: 10, total: 1, totalPages: 1 });
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<IssueActionBar issueId="i1" />);
+    await user.click(await screen.findByRole("button", { name: "Grant remediation" }));
+    await user.type(screen.getByRole("combobox", { name: /find grantee by display name/i }), "As");
+    const option = await screen.findByRole("option", { name: /Asha Kumar/ });
+    expect(option).toHaveClass("flex", "flex-col", "sm:flex-row", "sm:items-center", "sm:justify-between");
+    await user.click(option);
+    await user.click(screen.getByRole("button", { name: "Copy user ID" }));
+    expect(writeText).toHaveBeenCalledWith("507f1f77bcf86cd799439012");
+    expect(await screen.findByRole("status")).toHaveTextContent("User ID copied.");
   });
 });
 

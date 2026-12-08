@@ -370,6 +370,9 @@ userSchema.index(
   { name: "user_open_appeal_queue", partialFilterExpression: { "suspensionAppeals.status": "OPEN" } },
 );
 
+// Expert grantee lookup (#304): case-insensitive name-prefix range and stable tie-break ordering.
+userSchema.index({ name: 1, _id: 1 }, { name: "expert_user_lookup_name", collation: { locale: "en", strength: 2 } });
+
 // Approved index: unique email (uniqueness comes from `unique: true` above;
 // no separate index() call needed for this one).
 
