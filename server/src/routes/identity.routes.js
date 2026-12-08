@@ -11,10 +11,20 @@ export function createIdentityRouter({
 } = {}) {
   const router = Router();
 
-  router.get("/users", limiter, async (req, res) => {
+  // Authorization intentionally precedes the IP limiter: anonymous and
+  // non-EXPERT requests do not consume the EXPERT lookup quota.
+  function authorizeExpert(req, res, next) {
     try {
       requireActor(req.actorContext);
       requireRole(req.actorContext, "EXPERT");
+      next();
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
+
+  router.get("/users", authorizeExpert, limiter, async (req, res) => {
+    try {
       const parsed = expertUserLookupQuerySchema.safeParse(req.query ?? {});
       if (!parsed.success) {
         sendValidationError(res, parsed.error);

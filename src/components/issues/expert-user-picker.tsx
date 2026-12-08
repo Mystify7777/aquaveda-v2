@@ -25,6 +25,7 @@ export function ExpertUserPicker({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const popupOpen = !selected && results.length > 0;
 
   useEffect(() => {
     const normalized = query.trim();
@@ -61,6 +62,7 @@ export function ExpertUserPicker({
   function choose(user: ExpertUserIdentity) {
     setSelected(user);
     setQuery(user.name);
+    setResults([]);
     onChange(user.id);
     setSearchError(null);
     setCopyStatus(null);
@@ -85,7 +87,8 @@ export function ExpertUserPicker({
     } else if (event.key === "Enter" && results[activeIndex]) {
       event.preventDefault();
       choose(results[activeIndex]);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && popupOpen) {
+      event.preventDefault();
       setResults([]);
     }
   }
@@ -97,9 +100,11 @@ export function ExpertUserPicker({
         id={id + "-search"}
         role="combobox"
         aria-autocomplete="list"
-        aria-expanded={!selected && results.length > 0}
-        aria-controls={id + "-options"}
-        aria-activedescendant={results[activeIndex] ? id + "-option-" + activeIndex : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={popupOpen}
+        aria-controls={popupOpen ? id + "-options" : undefined}
+        aria-activedescendant={popupOpen && results[activeIndex] ? id + "-option-" + activeIndex : undefined}
+        aria-busy={loading}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? id + "-error" : undefined}
         placeholder="Search users by name…"
@@ -111,37 +116,36 @@ export function ExpertUserPicker({
           setCopyStatus(null);
         }}
         onKeyDown={onKeyDown}
-        disabled={disabled || Boolean(selected)}
+        readOnly={Boolean(selected)}
+        disabled={disabled}
         autoComplete="off"
       />
-      {loading && <p role="status" className="text-muted-foreground text-sm">Searching users…</p>}
+      {loading && <p role="status" aria-live="polite" className="text-muted-foreground text-sm">Searching users…</p>}
       {searchError && <p role="alert" className="text-sm">{searchError}</p>}
       {!selected && query.trim().length >= 2 && !loading && !searchError && results.length === 0 && (
-        <p className="text-muted-foreground text-sm">No matching users found.</p>
+        <p role="status" aria-live="polite" className="text-muted-foreground text-sm">No matching users found.</p>
       )}
-      {!selected && results.length > 0 && (
-        <ul id={id + "-options"} role="listbox" aria-label="Matching users" className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-1">
-          {results.map((user, index) => (
-            <li key={user.id} className="flex flex-col gap-2 rounded-md px-2 py-2 sm:flex-row sm:items-center">
-              <button
+      {popupOpen && (
+        <>
+          <p className="sr-only" role="status" aria-live="polite">{results.length} matching users. Use the arrow keys to navigate and Enter to select.</p>
+          <ul id={id + "-options"} role="listbox" aria-label="Matching users" className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-1">
+            {results.map((user, index) => (
+              <li
+                key={user.id}
                 id={id + "-option-" + index}
-                type="button"
                 role="option"
                 aria-selected={activeIndex === index}
-                className="min-w-0 flex-1 text-left text-sm"
+                className="cursor-pointer rounded-md px-2 py-2 text-sm hover:bg-muted"
+                onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => choose(user)}
-                disabled={disabled}
               >
                 <span className="block truncate font-medium">{user.name}</span>
                 <span className="text-muted-foreground text-xs">{user.role} · ID ending {user.id.slice(-6)}</span>
-              </button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void copyId(user.id)} disabled={disabled}>
-                Copy ID
-              </Button>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {selected && (
         <div className="rounded-md border bg-muted/30 p-3">
@@ -149,19 +153,19 @@ export function ExpertUserPicker({
           <p className="text-sm">{selected.name} <span className="text-muted-foreground">({selected.role})</span></p>
           <p className="text-muted-foreground break-all font-mono text-xs">{selected.id}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => void copyId(selected.id)}>Copy user ID</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => void copyId(selected.id)} disabled={disabled}>Copy user ID</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => {
               setSelected(null);
               setQuery("");
               onChange("");
               setCopyStatus(null);
-            }}>
+            }} disabled={disabled}>
               Change user
             </Button>
           </div>
         </div>
       )}
-      {copyStatus && <p role="status" className="text-sm">{copyStatus}</p>}
+      {copyStatus && <p role="status" aria-live="polite" className="text-sm">{copyStatus}</p>}
       {error && <p id={id + "-error"} role="alert" className="text-sm">{error}</p>}
       <input type="hidden" name="granteeId" value={value} />
     </div>

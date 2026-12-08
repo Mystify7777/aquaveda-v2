@@ -24,3 +24,11 @@ Names are matched with a bounded range using the same en collation as the compou
 ## Non-goals
 
 No public directory, email lookup, arbitrary ID-existence endpoint, profile page, role-based recipient restriction, or account-state policy change.
+
+## Authorization and quota ordering
+
+The route authenticates the actor and enforces the exact EXPERT role before invoking the per-IP lookup limiter. Anonymous and non-EXPERT requests therefore do not consume the EXPERT lookup quota. The route tests assert this ordering with a one-request limit. The quota applies to authenticated EXPERT lookup attempts, including malformed queries.
+
+## Query plan verification
+
+The backend route suite seeds a selective prefix-search fixture and runs MongoDB `explain("executionStats")` against the same collation, range predicate, projection, sort, and limit used by the service. The test requires an `IXSCAN` on `expert_user_lookup_name` and no blocking `SORT` stage. The CI test log emits the winning plan and execution counters; record the actual CI output here after the run.

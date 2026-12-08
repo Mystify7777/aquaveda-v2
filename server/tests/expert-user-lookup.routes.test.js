@@ -68,6 +68,21 @@ describe("GET /api/v1/identity/users", () => {
     assert.equal(user.body.code, "FORBIDDEN");
   });
 
+  it("does not charge anonymous or non-EXPERT requests against the EXPERT IP quota", async () => {
+    const limited = await serve(build({ maxRequests: 1 }));
+    try {
+      const anonymous = await get(limited.base, "/api/v1/identity/users?q=valid", null);
+      assert.equal(anonymous.status, 401);
+      const nonExpert = await get(limited.base, "/api/v1/identity/users?q=valid", "USER");
+      assert.equal(nonExpert.status, 403);
+      const expert = await get(limited.base, "/api/v1/identity/users?q=valid", "EXPERT");
+      assert.equal(expert.status, 200);
+      assert.equal(expert.headers.get("x-ratelimit-remaining"), "0");
+    } finally {
+      await new Promise((resolve) => limited.server.close(resolve));
+    }
+  });
+
   it("validates normalized query, bounds, pagination and rejects unknown parameters", async () => {
     for (const path of [
       "/api/v1/identity/users",
@@ -139,4 +154,46 @@ describe("GET /api/v1/identity/users", () => {
       await new Promise((resolve) => limited.server.close(resolve));
     }
   });
+  it("uses the compound collation index for prefix filtering and stable ordering", async () => {
+    await User.init();
+    const fixtures = Array.from({ length: 1000 }, (_, index) => {
+      const name = index < 12
+        ? `Lookup Prefix ${String(index).padStart(3, "0")}`
+        : `Unrelated User ${String(index).padStart(4, "0")}`;
+      return {
+        name,
+        email: `explain-user-${index}@example.test`,
+        passwordHash: "not-returned",
+        role: index % 3 === 0 ? "EXPERT" : "USER",
+      };
+    });
+    await User.insertMany(fixtures);
+    const explain = await User.find({ name: { $gte: "Lookup Prefix", $lt: "Lookup Prefix\\uffff" } })
+      .select("_id name role")
+      .collation({ locale: "en", strength: 2 })
+      .sort({ name: 1, _id: 1 })
+      .limit(10)
+      .explain("executionStats");
+
+    const stages = [];
+    const visit = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (node.stage) stages.push({ stage: node.stage, indexName: node.indexName });
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach(visit);
+        else if (value && typeof value === "object") visit(value);
+      }
+    };
+    visit(explain.queryPlanner.winningPlan);
+    assert.ok(stages.some((stage) => stage.stage === "IXSCAN" && stage.indexName === "expert_user_lookup_name"),
+      JSON.stringify(explain.queryPlanner.winningPlan));
+    assert.ok(!stages.some((stage) => stage.stage === "SORT"), JSON.stringify(explain.queryPlanner.winningPlan));
+    console.log("[#304 explain]", JSON.stringify({
+      winningPlan: explain.queryPlanner.winningPlan,
+      nReturned: explain.executionStats.nReturned,
+      totalKeysExamined: explain.executionStats.totalKeysExamined,
+      totalDocsExamined: explain.executionStats.totalDocsExamined,
+    }));
+  });
+
 });

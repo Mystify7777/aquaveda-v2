@@ -164,10 +164,10 @@ describe("IssueActionBar — input", () => {
   it("supports pointer selection and copies the exact user ID with feedback", async () => {
     getWf.mockResolvedValue(wf("remediation.grant"));
     searchUsers.mockResolvedValue({ items: [{ id: "507f1f77bcf86cd799439012", name: "Asha Kumar", role: "EXPERT" }], page: 1, limit: 10, total: 1, totalPages: 1 });
+    const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(<IssueActionBar issueId="i1" />);
-    const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Grant remediation" }));
     await user.type(screen.getByRole("combobox", { name: /find grantee by display name/i }), "As");
     const option = await screen.findByRole("option", { name: /Asha Kumar/ });
