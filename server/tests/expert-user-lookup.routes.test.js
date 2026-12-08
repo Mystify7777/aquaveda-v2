@@ -168,7 +168,7 @@ describe("GET /api/v1/identity/users", () => {
       };
     });
     await User.insertMany(fixtures);
-    const explain = await User.find({ name: { $gte: "Lookup Prefix", $lt: "Lookup Prefix\\uffff" } })
+    const explain = await User.find({ name: { $gte: "Lookup Prefix", $lt: "Lookup Prefix\uffff" } })
       .select("_id name role")
       .collation({ locale: "en", strength: 2 })
       .sort({ name: 1, _id: 1 })
