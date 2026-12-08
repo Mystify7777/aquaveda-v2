@@ -3,7 +3,7 @@ services:
     image: mongo:7
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -73,8 +73,8 @@ services:
   https-proxy:
     image: caddy:2
     ports:
-      - "443:443"
-      - "5443:5443"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:5443:5443"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
