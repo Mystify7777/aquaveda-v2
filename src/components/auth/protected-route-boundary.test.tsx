@@ -22,6 +22,11 @@ function setStatus(status: "anonymous" | "session-failure" | "unavailable" | "in
     });
 }
 
+function expectCentered(gate: HTMLElement | null) {
+    expect(gate).toHaveClass("flex", "w-full", "items-center", "justify-center", "text-center");
+    expect(gate).toHaveClass("min-h-[calc(100dvh-12rem)]");
+}
+
 describe("ProtectedRouteBoundary", () => {
     beforeEach(() => {
         mockUseAuth.mockReset();
@@ -45,8 +50,7 @@ describe("ProtectedRouteBoundary", () => {
 
         const gate = screen.getByRole("heading", { name: "Your dashboard" }).closest("div")?.parentElement
             ?.parentElement;
-        expect(gate).toHaveClass("items-center", "justify-center");
-        expect(gate).toHaveClass("min-h-[calc(100dvh-12rem)]");
+        expectCentered(gate ?? null);
 
         expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
             "href",
@@ -58,7 +62,7 @@ describe("ProtectedRouteBoundary", () => {
         );
     });
 
-    it("centers the Dashboard unavailable state shown in the production preview", () => {
+    it("centers the Dashboard unavailable state", () => {
         mockUsePathname.mockReturnValue("/dashboard");
         setStatus("unavailable");
 
@@ -68,9 +72,7 @@ describe("ProtectedRouteBoundary", () => {
             </ProtectedRouteBoundary>,
         );
 
-        const gate = screen.getByRole("alert").parentElement;
-        expect(gate).toHaveClass("items-center", "justify-center", "text-center");
-        expect(gate).toHaveClass("min-h-[calc(100dvh-12rem)]");
+        expectCentered(screen.getByRole("alert").parentElement);
         expect(screen.getByRole("button", { name: "Retry connection" })).toBeInTheDocument();
     });
 
@@ -84,14 +86,36 @@ describe("ProtectedRouteBoundary", () => {
             </ProtectedRouteBoundary>,
         );
 
-        const gate = screen.getByRole("alert").parentElement;
-        expect(gate).toHaveClass("items-center", "justify-center", "text-center");
-        expect(gate).toHaveClass("min-h-[calc(100dvh-12rem)]");
+        expectCentered(screen.getByRole("alert").parentElement);
         expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
     });
 
-    it("keeps non-Dashboard protected routes on the existing gate presentation", () => {
-        mockUsePathname.mockReturnValue("/learn/new");
+    it.each([
+        "/community/discussions/new",
+        "/learn/new",
+        "/learn/mine",
+        "/learn/review",
+    ])("centers anonymous authentication prompts on %s", (pathname) => {
+        mockUsePathname.mockReturnValue(pathname);
+        setStatus("anonymous");
+
+        render(
+            <ProtectedRouteBoundary>
+                <div>Protected content</div>
+            </ProtectedRouteBoundary>,
+        );
+
+        expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+        expectCentered(screen.getByText("Sign in to continue with this contribution.").parentElement);
+        expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/auth/login");
+        expect(screen.getByRole("link", { name: "Register" })).toHaveAttribute("href", "/auth/register");
+    });
+
+    it.each([
+        "/community/discussions/new",
+        "/learn/new",
+    ])("centers unavailable authentication state on %s", (pathname) => {
+        mockUsePathname.mockReturnValue(pathname);
         setStatus("unavailable");
 
         render(
@@ -100,10 +124,7 @@ describe("ProtectedRouteBoundary", () => {
             </ProtectedRouteBoundary>,
         );
 
-        const gate = screen.getByRole("alert").parentElement;
-        expect(gate).not.toHaveClass("items-center");
-        expect(gate).not.toHaveClass("justify-center");
-        expect(gate).not.toHaveClass("text-center");
+        expectCentered(screen.getByRole("alert").parentElement);
         expect(screen.getByRole("button", { name: "Retry connection" })).toBeInTheDocument();
     });
 
