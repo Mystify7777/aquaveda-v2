@@ -9,6 +9,7 @@ import { createRateLimiter, createInMemoryStore } from "../src/middleware/rate-l
 import { setupTestDb, teardownTestDb, clearCollections } from "./helpers/testDb.js";
 
 const ACTOR_ID = "507f1f77bcf86cd799439011";
+let userSequence = 0;
 
 function build({ maxRequests = 100 } = {}) {
   const app = express();
@@ -36,9 +37,10 @@ async function get(base, path, role = "EXPERT") {
 }
 
 async function makeUser(name, role = "USER", extra = {}) {
+  userSequence += 1;
   return User.create({
     name,
-    email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}-${Math.random()}@example.test`,
+    email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}-${userSequence}@example.test`,
     passwordHash: "never-return-this",
     role,
     bio: "private bio",
