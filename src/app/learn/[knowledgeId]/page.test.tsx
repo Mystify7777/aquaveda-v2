@@ -65,6 +65,36 @@ describe("/learn/[knowledgeId]", () => {
     expect(screen.getByRole("link", { name: /All articles/ })).toHaveAttribute("href", "/learn");
   });
 
+  it("renders pre-existing published Markdown headings and tables through the public article route", async () => {
+    const legacyBody = [
+      "## Water quality overview",
+      "This article was published before the renderer update.",
+      "",
+      "### Field measurements",
+      "| Parameter | Value |",
+      "|---|---:|",
+      "| pH | 7.2 |",
+      "| Turbidity | 1.4 NTU |",
+    ].join("\n");
+    mockGetArticle.mockResolvedValue({ ...ARTICLE, body: legacyBody });
+    mockGetRelated.mockResolvedValue({ items: [] });
+
+    render(await call());
+
+    expect(mockGetArticle).toHaveBeenCalledWith("k1");
+    expect(screen.getByRole("heading", { level: 2, name: "Water quality overview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Field measurements" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["Parameter", "Value"]);
+    expect(screen.getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "ParameterValue",
+      "pH7.2",
+      "Turbidity1.4 NTU",
+    ]);
+    expect(screen.queryByText(/## Water quality overview/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\|---/)).not.toBeInTheDocument();
+  });
+
   it("does not surface rejection feedback or reviewer ids, and offers no review/lifecycle controls", async () => {
     mockGetArticle.mockResolvedValue(ARTICLE);
     render(await call());
