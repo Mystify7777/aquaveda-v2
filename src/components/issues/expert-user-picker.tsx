@@ -92,10 +92,10 @@ export function ExpertUserPicker({
 
   return (
     <div className="space-y-2">
+      <label htmlFor={id + "-search"} className="text-sm font-medium">Find grantee by display name</label>
       <Input
         id={id + "-search"}
         role="combobox"
-        aria-label="Find grantee by display name"
         aria-autocomplete="list"
         aria-expanded={!selected && results.length > 0}
         aria-controls={id + "-options"}
