@@ -98,7 +98,7 @@ test.describe("authenticated route boundary", () => {
     await expect(page.getByText("Create your account")).toBeVisible();
   });
 
-  test("register -> protected pages -> sign out -> login restores access", async ({ page }) => {
+  test("register -> protected pages -> sign out -> login restores access", async ({ page, browser }) => {
     const email = `e2e-${randomUUID()}@example.test`;
     const password = "e2e-Passw0rd!-long-enough";
 
@@ -118,7 +118,7 @@ test.describe("authenticated route boundary", () => {
 
     // Verify sign-out and the anonymous boundary on a fresh browser context.
     await page.getByRole("button", { name: "Sign out" }).first().click();
-    const anonymousContext = await page.context().browser().newContext();
+    const anonymousContext = await browser.newContext();
     const anonymousPage = await anonymousContext.newPage();
     await anonymousPage.goto("/learn/new");
     await expect(anonymousPage.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
