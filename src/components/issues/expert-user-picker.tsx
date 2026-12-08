@@ -29,15 +29,9 @@ export function ExpertUserPicker({
 
   useEffect(() => {
     const normalized = query.trim();
-    if (selected || normalized.length < 2) {
-      setResults([]);
-      setLoading(false);
-      setSearchError(null);
-      return;
-    }
+    if (selected || normalized.length < 2) return;
+
     const controller = new AbortController();
-    setLoading(true);
-    setSearchError(null);
     const timer = window.setTimeout(() => {
       void searchUsersForExpert(normalized, { signal: controller.signal })
         .then((page) => {
@@ -53,6 +47,7 @@ export function ExpertUserPicker({
           if (!controller.signal.aborted) setLoading(false);
         });
     }, 250);
+
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -63,8 +58,9 @@ export function ExpertUserPicker({
     setSelected(user);
     setQuery(user.name);
     setResults([]);
-    onChange(user.id);
+    setLoading(false);
     setSearchError(null);
+    onChange(user.id);
     setCopyStatus(null);
   }
 
@@ -110,8 +106,12 @@ export function ExpertUserPicker({
         placeholder="Search users by name…"
         value={query}
         onChange={(event) => {
-          setQuery(event.target.value);
+          const nextQuery = event.target.value;
+          setQuery(nextQuery);
           setSelected(null);
+          setResults([]);
+          setLoading(nextQuery.trim().length >= 2);
+          setSearchError(null);
           onChange("");
           setCopyStatus(null);
         }}
@@ -157,6 +157,9 @@ export function ExpertUserPicker({
             <Button type="button" size="sm" variant="ghost" onClick={() => {
               setSelected(null);
               setQuery("");
+              setResults([]);
+              setLoading(false);
+              setSearchError(null);
               onChange("");
               setCopyStatus(null);
             }} disabled={disabled}>
