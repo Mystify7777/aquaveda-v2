@@ -35,13 +35,14 @@ async function get(base, path, role = "EXPERT") {
   return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
-async function makeUser(name, role = "USER") {
+async function makeUser(name, role = "USER", extra = {}) {
   return User.create({
     name,
     email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}-${Math.random()}@example.test`,
     passwordHash: "never-return-this",
     role,
     bio: "private bio",
+    ...extra,
   });
 }
 
@@ -95,6 +96,19 @@ describe("GET /api/v1/identity/users", () => {
       assert.ok(["USER", "ADMIN"].includes(item.role));
     }
     assert.doesNotMatch(JSON.stringify(response.body), /email|passwordHash|private bio|accountState|expertApplication/i);
+  });
+
+  it("keeps existing Users discoverable across account states without exposing restriction metadata", async () => {
+    await makeUser("Suspended Recipient", "USER", {
+      accountState: "HARD_SUSPENDED",
+      accountStateChangedAt: new Date(),
+      accountRestriction: { kind: "INDEFINITE" },
+    });
+    const response = await get(ctx.base, "/api/v1/identity/users?q=Suspended");
+    assert.equal(response.status, 200);
+    assert.equal(response.body.data.items.length, 1);
+    assert.equal(response.body.data.items[0].name, "Suspended Recipient");
+    assert.deepEqual(Object.keys(response.body.data.items[0]).sort(), ["id", "name", "role"]);
   });
 
   it("orders duplicate names by stable id and paginates within the bounded result set", async () => {
