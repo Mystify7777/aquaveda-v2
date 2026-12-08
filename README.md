@@ -130,7 +130,7 @@ Then start the stack:
 docker compose up --build
 ```
 
-Open **https://localhost**. Browser API requests use **https://localhost:5443**; both origins share the localhost host, while remaining cross-origin due to the port. The Compose stack uses MongoDB 7 with a single-node `rs0` replica set; the backend waits for the replica-set initializer to finish and the primary to be writable. MongoDB data lives in the named `mongodb_data` volume.
+Open **https://localhost**. Browser API requests use **https://localhost:5443**; both origins share the localhost host, while remaining cross-origin due to the port. The Compose stack uses MongoDB 7 with a single-node `rs0` replica set; the backend waits for the replica-set initializer to finish and the primary to be writable. MongoDB, frontend HTTPS, and API ports bind to `127.0.0.1` only, so the unauthenticated development database and app are not exposed to the local network. MongoDB data lives in the named `mongodb_data` volume.
 
 #### Trust local HTTPS (one-time per machine)
 
