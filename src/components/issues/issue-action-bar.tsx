@@ -75,7 +75,6 @@ function ActionForm({
       )}
       {spec.grantee && (
         <div className="space-y-1">
-          <label className="text-sm font-medium" htmlFor={uid + "-grantee-search"}>Grantee</label>
           <ExpertUserPicker
             value={input.granteeId}
             onChange={(id) => edit("granteeId", id)}
