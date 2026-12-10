@@ -1,0 +1,93 @@
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  mongo-init:
+    image: mongo:7
+    entrypoint: ["/bin/sh", "/scripts/01-rs0.sh"]
+    volumes:
+      - ./docker/mongo-init/01-rs0.sh:/scripts/01-rs0.sh:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    env_file:
+      - ./server/.env.compose
+    environment:
+      NODE_ENV: development
+      PORT: "5000"
+      ALLOWED_ORIGINS: https://localhost
+      COOKIE_SAME_SITE: none
+      COOKIE_DOMAIN: ""
+      FRONTEND_BASE_URL: https://localhost
+    volumes:
+      - ./server:/app
+      - backend_node_modules:/app/node_modules
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env.compose
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - .:/app
+      - web_node_modules:/app/node_modules
+      - web_next:/app/.next
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  https-proxy:
+    image: caddy:2
+    ports:
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:5443:5443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - backend
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+  backend_node_modules:
+  web_node_modules:
+  web_next:
+  caddy_data:
+  caddy_config:

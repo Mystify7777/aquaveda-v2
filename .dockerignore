@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.vercel
+.env
+.env.*
+!.env.example
+server/node_modules
+server/.env
+server/.env.*
+coverage
+test-results
+playwright-report
+*.log
+.DS_Store

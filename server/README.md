@@ -73,7 +73,7 @@ The server runtime environment configuration is defined in `server/.env` (git-ig
 ```env
 PORT=5000
 NODE_ENV=development
-MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev
+MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true
 TEST_MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_test   # optional: real MongoDB for `npm test`; if unset, in-memory MongoDB auto-starts
 ALLOWED_ORIGINS=http://localhost:3000                        # exact origins trusted for CORS and state-changing requests
 JWT_ACCESS_SECRET=    # required; generate: openssl rand -base64 32
@@ -183,7 +183,7 @@ To exercise governance locally:
 ```bash
 # server/.env (git-ignored) — never commit these values
 ALLOW_DEV_ADMIN_PROVISIONING=true
-MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev   # must be loopback AND end in _dev
+MONGO_URI=mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true   # must be loopback AND end in _dev
 ADMIN_BOOTSTRAP_EMAIL=admin@example.test
 ADMIN_BOOTSTRAP_PASSWORD=<choose a local password, min 8 chars>
 ADMIN_BOOTSTRAP_NAME=Local Admin                      # optional
@@ -226,3 +226,34 @@ command (Vitest plus root Node tests).
 - Auth middleware trusts JWT payload as `req.user` without a DB lookup
 - Two error-handling middlewares, only one wired
 - Wiki routes have no Zod validation (Issues/Comments did, Wiki didn't)
+
+## Docker Compose local development
+
+The repository-root README documents the full Compose flow. The Compose-only template is `server/.env.compose.example`; copy it to the git-ignored `server/.env.compose` and replace the three secret placeholders with independent values. Compose uses:
+
+```env
+MONGO_URI=mongodb://mongo:27017/aquaveda_v2_dev?replicaSet=rs0
+ALLOWED_ORIGINS=https://localhost
+COOKIE_SAME_SITE=none
+COOKIE_DOMAIN=
+FRONTEND_BASE_URL=https://localhost
+```
+
+The native `server/.env.example` remains separate. Its local MongoDB URI uses `127.0.0.1` with `replicaSet=rs0&directConnection=true` because the single-node replica set advertises `mongo:27017` for containers. `directConnection=true` prevents a host-native driver from attempting to resolve the Docker-only member hostname. Do not copy the Compose URI into a native `server/.env`.
+
+The backend container does not start until the `mongo-init` one-shot service has initialized `rs0` and observed a writable primary. The application still validates all secrets, cookie configuration, CORS origins and the database URI at startup; Compose does not bypass or weaken those checks.
+
+### Local Admin provisioning with Compose
+
+The existing Admin provisioner remains unchanged and fail-closed. Run it **on the host** (not inside the backend container) against the published MongoDB port using the host-loopback URI, which satisfies the existing guard and reaches the same Compose database:
+
+```powershell
+$env:ALLOW_DEV_ADMIN_PROVISIONING = "true"
+$env:MONGO_URI = "mongodb://127.0.0.1:27017/aquaveda_v2_dev?replicaSet=rs0&directConnection=true"
+$env:ADMIN_BOOTSTRAP_EMAIL = "admin@example.test"
+$env:ADMIN_BOOTSTRAP_PASSWORD = "<choose a local password>"
+$env:ADMIN_BOOTSTRAP_NAME = "Local Admin"
+npm --prefix server run provision:admin
+```
+
+Use independent local secrets and keep them out of Git. The database name still ends in `_dev`, the host is loopback, and no provisioning guard is bypassed. On PowerShell, clear the temporary variables after use with `Remove-Item Env:...`; on Bash, prefix the command with the environment variables instead.
