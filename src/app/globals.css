@@ -65,23 +65,159 @@
 }
 
 /*
- * Transition rendered color properties rather than custom properties. This
- * works consistently in Chromium and lets inherited text, surfaces, controls
- * and borders morph together. Geometry and media are deliberately excluded.
+ * Animate semantic color tokens at the root. Registered color properties
+ * interpolate as their values change, while components retain full control
+ * of their own transition declarations and non-color motion.
  */
-:where(body, body *):not(img):not(video):not(canvas):not(iframe):not(picture):not(source),
-:where(body, body *)::before,
-:where(body, body *)::after {
+@property --background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f8f7;
+}
+
+@property --foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0b1520;
+}
+
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --card-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0b1520;
+}
+
+@property --popover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --popover-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0b1520;
+}
+
+@property --primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0e5f68;
+}
+
+@property --primary-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f8f7;
+}
+
+@property --secondary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #edf1ef;
+}
+
+@property --secondary-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0b1520;
+}
+
+@property --muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #edf1ef;
+}
+
+@property --muted-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #223140;
+}
+
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2f6f4e;
+}
+
+@property --accent-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f8f7;
+}
+
+@property --destructive {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b42318;
+}
+
+@property --destructive-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f8f7;
+}
+
+@property --warning {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b54708;
+}
+
+@property --warning-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6f8f7;
+}
+
+@property --border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c9d2cf;
+}
+
+@property --input {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c9d2cf;
+}
+
+@property --ring {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0e5f68;
+}
+
+html {
   transition:
-    color 550ms ease-in-out,
-    background-color 550ms ease-in-out,
-    border-color 550ms ease-in-out,
-    outline-color 550ms ease-in-out,
-    box-shadow 550ms ease-in-out,
-    text-decoration-color 550ms ease-in-out,
-    fill 550ms ease-in-out,
-    stroke 550ms ease-in-out,
-    transform 150ms ease;
+    --background 550ms ease-in-out,
+    --foreground 550ms ease-in-out,
+    --card 550ms ease-in-out,
+    --card-foreground 550ms ease-in-out,
+    --popover 550ms ease-in-out,
+    --popover-foreground 550ms ease-in-out,
+    --primary 550ms ease-in-out,
+    --primary-foreground 550ms ease-in-out,
+    --secondary 550ms ease-in-out,
+    --secondary-foreground 550ms ease-in-out,
+    --muted 550ms ease-in-out,
+    --muted-foreground 550ms ease-in-out,
+    --accent 550ms ease-in-out,
+    --accent-foreground 550ms ease-in-out,
+    --destructive 550ms ease-in-out,
+    --destructive-foreground 550ms ease-in-out,
+    --warning 550ms ease-in-out,
+    --warning-foreground 550ms ease-in-out,
+    --border 550ms ease-in-out,
+    --input 550ms ease-in-out,
+    --ring 550ms ease-in-out;
 }
 
 @theme inline {
