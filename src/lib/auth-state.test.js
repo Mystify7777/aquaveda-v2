@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-    AUTH_BOOTSTRAP_RETRY_DELAYS_MS,
+    AUTH_BOOTSTRAP_MAX_ELAPSED_MS,
+    AUTH_BOOTSTRAP_MAX_DELAY_MS,
+    AUTH_BOOTSTRAP_INITIAL_DELAY_MS,
     AUTH_STATUSES,
     initializeAuthSession,
     initializeAuthSessionWithRetry,
@@ -96,36 +98,61 @@ describe("AuthProvider session-state classification", () => {
 });
 
 describe("initializeAuthSessionWithRetry", () => {
-    it("recovers when the backend becomes available during the retry window", async () => {
+    it("recovers after a cold-start delay longer than the former two-second window", async () => {
         let attempts = 0;
+        let elapsed = 0;
         const delays = [];
         const result = await initializeAuthSessionWithRetry({
             getCurrentUser: async () => {
                 attempts += 1;
-                if (attempts < 3) throw { kind: "network" };
+                if (elapsed < 7_000) throw { kind: "network" };
                 return { id: "u1", role: "USER" };
             },
             refreshSession: async () => { throw new Error("refresh should not run"); },
-            sleep: async (ms) => { delays.push(ms); },
+            now: () => elapsed,
+            random: () => 0.5,
+            sleep: async (ms) => { delays.push(ms); elapsed += ms; },
         });
 
         assert.deepEqual(result, { status: "authenticated", user: { id: "u1", role: "USER" } });
-        assert.equal(attempts, 3);
-        assert.deepEqual(delays, AUTH_BOOTSTRAP_RETRY_DELAYS_MS);
+        assert.equal(attempts, 5);
+        assert.deepEqual(delays, [1_000, 2_000, 4_000, 8_000]);
+        assert.ok(elapsed > 2_000);
     });
 
-    it("stops after the configured retries and preserves unavailable", async () => {
+    it("exhausts within the 75-second elapsed-time budget", async () => {
         let attempts = 0;
+        let elapsed = 0;
         const delays = [];
         const result = await initializeAuthSessionWithRetry({
             getCurrentUser: async () => { attempts += 1; throw { kind: "network" }; },
             refreshSession: async () => { throw new Error("refresh should not run"); },
-            sleep: async (ms) => { delays.push(ms); },
+            now: () => elapsed,
+            random: () => 0.5,
+            sleep: async (ms) => { delays.push(ms); elapsed += ms; },
         });
 
         assert.deepEqual(result, { status: "unavailable", user: null });
-        assert.equal(attempts, AUTH_BOOTSTRAP_RETRY_DELAYS_MS.length + 1);
-        assert.deepEqual(delays, AUTH_BOOTSTRAP_RETRY_DELAYS_MS);
+        assert.equal(attempts, 8);
+        assert.equal(elapsed, AUTH_BOOTSTRAP_MAX_ELAPSED_MS);
+        assert.deepEqual(delays, [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000]);
+    });
+
+    it("applies bounded jitter to the exponential delay", async () => {
+        const observed = [];
+        for (const random of [0, 1]) {
+            await initializeAuthSessionWithRetry({
+                getCurrentUser: async () => { throw { kind: "network" }; },
+                refreshSession: async () => null,
+                maxElapsedMs: 1_000,
+                random: () => random,
+                now: () => 0,
+                sleep: async (ms) => { observed.push(ms); return false; },
+            });
+        }
+        assert.deepEqual(observed, [800, 1_000]);
+        assert.equal(AUTH_BOOTSTRAP_INITIAL_DELAY_MS, 1_000);
+        assert.equal(AUTH_BOOTSTRAP_MAX_DELAY_MS, 15_000);
     });
 
     it("does not retry an expected anonymous session", async () => {
@@ -161,8 +188,22 @@ describe("initializeAuthSessionWithRetry", () => {
         assert.equal(sleeps, 0);
     });
 
-    it("keeps explicit backoff short and bounded", () => {
-        assert.deepEqual(AUTH_BOOTSTRAP_RETRY_DELAYS_MS, [500, 1500]);
+    it("stops scheduling retries when its signal is aborted", async () => {
+        const controller = new AbortController();
+        let attempts = 0;
+        const resultPromise = initializeAuthSessionWithRetry({
+            getCurrentUser: async () => { attempts += 1; throw { kind: "network" }; },
+            refreshSession: async () => null,
+            signal: controller.signal,
+            sleep: async (_ms, signal) => {
+                controller.abort();
+                return signal.aborted ? false : true;
+            },
+        });
+
+        const result = await resultPromise;
+        assert.deepEqual(result, { status: "unavailable", user: null });
+        assert.equal(attempts, 1);
     });
 });
 
