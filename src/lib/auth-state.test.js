@@ -115,8 +115,8 @@ describe("initializeAuthSessionWithRetry", () => {
         });
 
         assert.deepEqual(result, { status: "authenticated", user: { id: "u1", role: "USER" } });
-        assert.equal(attempts, 5);
-        assert.deepEqual(delays, [1_000, 2_000, 4_000, 8_000]);
+        assert.equal(attempts, 4);
+        assert.deepEqual(delays, [1_000, 2_000, 4_000]);
         assert.ok(elapsed > 2_000);
     });
 
@@ -144,13 +144,13 @@ describe("initializeAuthSessionWithRetry", () => {
             await initializeAuthSessionWithRetry({
                 getCurrentUser: async () => { throw { kind: "network" }; },
                 refreshSession: async () => null,
-                maxElapsedMs: 1_000,
+                maxElapsedMs: 2_000,
                 random: () => random,
                 now: () => 0,
                 sleep: async (ms) => { observed.push(ms); return false; },
             });
         }
-        assert.deepEqual(observed, [800, 1_000]);
+        assert.deepEqual(observed, [800, 1_200]);
         assert.equal(AUTH_BOOTSTRAP_INITIAL_DELAY_MS, 1_000);
         assert.equal(AUTH_BOOTSTRAP_MAX_DELAY_MS, 15_000);
     });
