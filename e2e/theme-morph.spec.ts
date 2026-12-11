@@ -9,33 +9,35 @@ test.describe("atmospheric theme morph (#308)", () => {
     await expect(toggle).toBeVisible();
 
     const lightBackground = await page.evaluate(
-      () => getComputedStyle(document.documentElement).getPropertyValue("--background").trim(),
+      () => getComputedStyle(document.body).backgroundColor,
     );
 
     await toggle.click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect.poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim()),
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     ).not.toBe(lightBackground);
+    expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
 
     await page.waitForTimeout(150);
     const darkIntermediate = await page.evaluate(
-      () => getComputedStyle(document.documentElement).getPropertyValue("--background").trim(),
+      () => getComputedStyle(document.body).backgroundColor,
     );
     expect(darkIntermediate).not.toBe(lightBackground);
     expect(darkIntermediate).not.toBe("rgb(11, 21, 32)");
 
     await expect.poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim()),
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       { timeout: 1_500 },
     ).toBe("rgb(11, 21, 32)");
 
     await page.getByRole("button", { name: "Switch to light theme" }).click();
     await expect(page.locator("html")).toHaveClass(/light/);
     await expect.poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim()),
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       { timeout: 1_500 },
     ).toBe(lightBackground);
+    expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
   });
 
   test("retargets an in-progress morph when toggled rapidly", async ({ page }) => {
@@ -48,7 +50,7 @@ test.describe("atmospheric theme morph (#308)", () => {
     await expect(page.locator("html")).toHaveClass(/light/);
     await expect(page.getByRole("button", { name: "Switch to dark theme" })).toBeVisible();
     await expect.poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim()),
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
       { timeout: 1_500 },
     ).toBe("rgb(246, 248, 247)");
   });
@@ -58,7 +60,7 @@ test.describe("atmospheric theme morph (#308)", () => {
     await page.goto("/");
 
     const duration = await page.evaluate(
-      () => getComputedStyle(document.documentElement).transitionDuration,
+      () => getComputedStyle(document.body).transitionDuration,
     );
     const durationsMs = duration.split(",").map((value) => {
       const normalized = value.trim();
@@ -71,7 +73,7 @@ test.describe("atmospheric theme morph (#308)", () => {
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect.poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim()),
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     ).toBe("rgb(11, 21, 32)");
   });
 });
