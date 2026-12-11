@@ -35,10 +35,14 @@ export interface AdminAccountEntry {
   id: string;
   name: string;
   email: string;
-  role: DirectoryRole;
+  /** Validated at the API boundary (`directory-boundary.ts`): a known role, or `null` when absent/unrecognised. */
+  role: DirectoryRole | null;
   registeredAt: string;
-  /** The persisted account state (a lapsed restriction still shows its old state). */
-  accountState: string;
+  /**
+   * The persisted account state (a lapsed restriction still shows its old state), or `null` when the record has none
+   * (e.g. a legacy user the account-state backfill has not reached). Never defaulted: render it as "Unknown state".
+   */
+  accountState: string | null;
   accountStateChangedAt: string | null;
   deletionPending: boolean;
   deletionRequestedAt: string | null;
@@ -57,7 +61,11 @@ export interface AdminGovernanceEvent {
   occurredAt: string;
 }
 
-export type AdminDirectoryPage = PaginatedResponse<AdminAccountEntry>;
+/**
+ * `omitted` is set by the API boundary when the server returned records this build cannot represent safely (they are counted,
+ * never silently dropped).
+ */
+export type AdminDirectoryPage = PaginatedResponse<AdminAccountEntry> & { omitted?: number };
 export type AdminHistoryPage = PaginatedResponse<AdminGovernanceEvent>;
 
 export interface AdminDirectoryQuery {

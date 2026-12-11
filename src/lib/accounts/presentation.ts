@@ -29,23 +29,52 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
 const own = (table: Readonly<Record<string, string>>, key: string) =>
   Object.hasOwn(table, key) ? table[key] : undefined;
 
+/**
+ * The values these helpers receive come from an API response and from persisted records, so they are UNTRUSTED at
+ * runtime whatever the TypeScript interfaces say (a legacy record can lack a field; a newer backend can send a value
+ * this build does not know). Every helper therefore accepts `unknown`:
+ *
+ *  - absent, null, empty, whitespace-only or non-string  -> an explicit neutral label ("Unknown state", ...)
+ *  - a non-empty string this build does not know          -> humanized, as before (a future state still reads sensibly)
+ *
+ * Never an invented role/state and never the literal text "undefined" / "null".
+ */
+const present = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+
 const humanize = (raw: string) => {
   const text = raw.toLowerCase().replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const roleLabel = (role: string) => own(ROLE_LABELS, role) ?? humanize(role);
-export const stateLabel = (state: string) => own(STATE_LABELS, state) ?? humanize(state);
-export const actionLabel = (action: string) => own(ACTION_LABELS, action) ?? humanize(action);
+export const UNKNOWN_ROLE_LABEL = "Unknown role";
+export const UNKNOWN_STATE_LABEL = "Unknown state";
+export const UNKNOWN_ACTION_LABEL = "Unknown action";
+
+export const roleLabel = (role: unknown): string => {
+  const key = present(role);
+  return key === null ? UNKNOWN_ROLE_LABEL : (own(ROLE_LABELS, key) ?? humanize(key));
+};
+export const stateLabel = (state: unknown): string => {
+  const key = present(state);
+  return key === null ? UNKNOWN_STATE_LABEL : (own(STATE_LABELS, key) ?? humanize(key));
+};
+export const actionLabel = (action: unknown): string => {
+  const key = present(action);
+  return key === null ? UNKNOWN_ACTION_LABEL : (own(ACTION_LABELS, key) ?? humanize(key));
+};
 
 /** History states are account states, or roles for Expert actions. */
-export const transitionStateLabel = (value: string) =>
-  own(STATE_LABELS, value) ?? own(ROLE_LABELS, value) ?? humanize(value);
+export const transitionStateLabel = (value: unknown): string => {
+  const key = present(value);
+  return key === null ? UNKNOWN_STATE_LABEL : (own(STATE_LABELS, key) ?? own(ROLE_LABELS, key) ?? humanize(key));
+};
 
 export type BadgeTone = "outline" | "verified" | "warning" | "critical";
 
-export function stateTone(state: string): BadgeTone {
-  switch (state) {
+/** An unknown, absent or malformed state gets the NEUTRAL tone: colour is never implied for a value we cannot interpret. */
+export function stateTone(state: unknown): BadgeTone {
+  switch (present(state)) {
     case "ACTIVE":
       return "verified";
     case "MUTED":

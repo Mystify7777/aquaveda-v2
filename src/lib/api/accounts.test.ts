@@ -82,3 +82,60 @@ describe("accounts API (read-only)", () => {
     }
   });
 });
+
+describe("response boundary (#294): untrusted records never reach the renderer in an unsafe shape", () => {
+  const entry = (extra: Record<string, unknown> = {}) => ({
+    id: "u1", name: "Mira", email: "m@example.test", role: "USER", registeredAt: "2026-01-02T03:04:05.000Z",
+    accountState: "ACTIVE", accountStateChangedAt: null, deletionPending: false, deletionRequestedAt: null, restriction: null, ...extra,
+  });
+  const respond = (data: unknown, status = 200) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ success: true, data, message: "ok" }), { status, headers: { "content-type": "application/json" } })),
+    );
+
+  it("a legacy record WITHOUT the accountState key and one with an explicit null both parse to null (never defaulted)", async () => {
+    const { accountState: _drop, ...legacyShape } = entry({ id: "u2" });
+    void _drop;
+    respond({ items: [legacyShape, entry({ id: "u3", accountState: null }), entry()], page: 1, limit: 20, total: 3, totalPages: 1 });
+    const page = await getAccountDirectory();
+    expect(page.items.map((i) => i.accountState)).toEqual([null, null, "ACTIVE"]);
+    expect("omitted" in page).toBe(false);
+  });
+
+  it("one malformed record is omitted and COUNTED; the others are returned", async () => {
+    respond({ items: [entry(), { garbage: true }, entry({ id: "u4", role: "ROOT" })], page: 1, limit: 20, total: 3, totalPages: 1 });
+    const page = await getAccountDirectory();
+    expect(page.items.map((i) => i.id)).toEqual(["u1", "u4"]);
+    expect(page.items[1].role).toBeNull();
+    expect(page.omitted).toBe(1);
+  });
+
+  it("a record whose `restriction` key is MISSING is omitted and counted, never shown as unrestricted", async () => {
+    const { restriction: _drop, ...noRestriction } = entry({ id: "u9" });
+    void _drop;
+    respond({ items: [entry(), noRestriction], page: 1, limit: 20, total: 2, totalPages: 1 });
+    const page = await getAccountDirectory();
+    expect(page.items.map((i) => i.id)).toEqual(["u1"]);
+    expect(page.omitted).toBe(1);
+    respond(noRestriction);
+    await expect(getAccountEntry("u9")).rejects.toMatchObject({ kind: "response" });
+  });
+
+  it("inconsistent paging is a 'response' error", async () => {
+    respond({ items: [], page: 1, limit: 20, total: 45, totalPages: 2 });
+    await expect(getAccountDirectory()).rejects.toMatchObject({ kind: "response" });
+  });
+
+  it("an unusable directory envelope and an unusable detail record are 'response' errors", async () => {
+    respond({ nope: true });
+    await expect(getAccountDirectory()).rejects.toMatchObject({ name: "ApiError", kind: "response" });
+    respond({});
+    await expect(getAccountEntry("u1")).rejects.toMatchObject({ name: "ApiError", kind: "response" });
+  });
+
+  it("a valid detail record is returned as parsed", async () => {
+    respond(entry({ accountState: null }));
+    expect(await getAccountEntry("u1")).toMatchObject({ id: "u1", accountState: null, role: "USER" });
+  });
+});

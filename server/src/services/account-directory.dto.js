@@ -13,9 +13,12 @@ export function toAdminDirectoryEntry(user, now = new Date()) {
     id: String(user._id),
     name: user.name,
     email: user.email,
-    role: user.role,
+    // `?? null`, never a silent drop: a record that lacks a stored role/state (a legacy user the account-state backfill has
+    // not reached, read with `.lean()` so no schema default applies) must reach the client as an EXPLICIT null, not as a
+    // missing key that violates the response contract. Nothing is defaulted: the absence is reported, not hidden (#294).
+    role: user.role ?? null,
     registeredAt: user.createdAt.toISOString(),
-    accountState: user.accountState,
+    accountState: user.accountState ?? null,
     accountStateChangedAt: user.accountStateChangedAt?.toISOString() ?? null,
     deletionPending,
     deletionRequestedAt: deletionPending ? (user.accountStateChangedAt?.toISOString() ?? null) : null,

@@ -31,6 +31,46 @@ describe("labels", () => {
   });
 });
 
+describe("untrusted values (#294): labels and tone never throw and never print undefined/null", () => {
+  const absent: unknown[] = [undefined, null, "", "   ", 0, false, {}, [], 42];
+
+  it.each([
+    ["roleLabel", roleLabel, "Unknown role"],
+    ["stateLabel", stateLabel, "Unknown state"],
+    ["actionLabel", actionLabel, "Unknown action"],
+    ["transitionStateLabel", transitionStateLabel, "Unknown state"],
+  ] as const)("%s: absent / null / empty / non-string -> the explicit neutral fallback", (_name, fn, fallback) => {
+    for (const value of absent) expect(fn(value)).toBe(fallback);
+  });
+
+  it("an unknown NON-EMPTY string is still humanized (a newer backend value reads sensibly)", () => {
+    expect(roleLabel("MODERATOR")).toBe("Moderator");
+    expect(stateLabel("PENDING_REVIEW")).toBe("Pending review");
+    expect(actionLabel("SOMETHING_NEW")).toBe("Something new");
+    expect(transitionStateLabel("  EXPERT ")).toBe("Expert");
+  });
+
+  it("every supported role and account state keeps its exact label", () => {
+    expect([roleLabel("USER"), roleLabel("EXPERT"), roleLabel("ADMIN")]).toEqual(["User", "Expert", "Admin"]);
+    expect(
+      ["ACTIVE", "MUTED", "HARD_SUSPENDED", "DELETION_PENDING", "PERMANENTLY_DELETED"].map(stateLabel),
+    ).toEqual(["Active", "Muted", "Suspended", "Deletion pending", "Permanently deleted"]);
+  });
+
+  it("no helper ever returns the literal text 'undefined' or 'null'", () => {
+    for (const fn of [roleLabel, stateLabel, actionLabel, transitionStateLabel]) {
+      for (const value of absent) expect(fn(value)).not.toMatch(/undefined|null/i);
+    }
+  });
+
+  it("stateTone: unknown, absent and malformed values are NEUTRAL, known ones are unchanged", () => {
+    for (const value of [...absent, "WEIRD", "active", "Suspended"]) expect(stateTone(value)).toBe("outline");
+    expect(stateTone("ACTIVE")).toBe("verified");
+    expect(stateTone("DELETION_PENDING")).toBe("warning");
+    expect(stateTone("HARD_SUSPENDED")).toBe("critical");
+  });
+});
+
 describe("restrictionSummary / deletionSummary", () => {
   it("null when unrestricted", () => {
     expect(restrictionSummary(null)).toBeNull();
