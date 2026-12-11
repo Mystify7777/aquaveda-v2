@@ -199,28 +199,31 @@
  * these inherited values, so surfaces, text, controls and borders morph
  * together without blanket transitions, layout animation or media effects.
  * CSS transitions naturally retarget from the current interpolated value
- * when the theme class changes again.
+ * when the theme class changes again. Foreground tokens use a contrast-aware
+ * continuous easing curve: they begin moving immediately but do most of their
+ * interpolation after the destination surfaces have darkened or lightened
+ * enough to keep text legible during the crossing.
  */
 html {
   transition:
     --background 550ms ease-in-out,
-    --foreground 550ms ease-in-out,
+    --foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --card 550ms ease-in-out,
-    --card-foreground 550ms ease-in-out,
+    --card-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --popover 550ms ease-in-out,
-    --popover-foreground 550ms ease-in-out,
+    --popover-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --primary 550ms ease-in-out,
-    --primary-foreground 550ms ease-in-out,
+    --primary-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --secondary 550ms ease-in-out,
-    --secondary-foreground 550ms ease-in-out,
+    --secondary-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --muted 550ms ease-in-out,
-    --muted-foreground 550ms ease-in-out,
+    --muted-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --accent 550ms ease-in-out,
-    --accent-foreground 550ms ease-in-out,
+    --accent-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --destructive 550ms ease-in-out,
-    --destructive-foreground 550ms ease-in-out,
+    --destructive-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --warning 550ms ease-in-out,
-    --warning-foreground 550ms ease-in-out,
+    --warning-foreground 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
     --border 550ms ease-in-out,
     --input 550ms ease-in-out,
     --ring 550ms ease-in-out;
