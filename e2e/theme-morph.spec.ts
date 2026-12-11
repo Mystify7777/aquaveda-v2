@@ -19,7 +19,7 @@ test.describe("atmospheric theme morph (#308)", () => {
       durations: getComputedStyle(document.body).transitionDuration,
     }));
     expect(transitionStyle.properties).toContain("background-color");
-    expect(transitionStyle.durations).toContain("550ms");
+    expect(transitionStyle.durations).toContain("0.55s");
     await expect.poll(() =>
       page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     ).not.toBe(lightBackground);
