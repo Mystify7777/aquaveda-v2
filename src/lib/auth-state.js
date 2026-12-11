@@ -147,7 +147,7 @@ export async function initializeAuthSessionWithRetry({
 
         const baseDelay = Math.min(initialDelayMs * (2 ** attempt), maxDelayMs);
         const jitter = 1 + ((Math.min(1, Math.max(0, random())) * 2) - 1) * jitterRatio;
-        const delay = Math.min(Math.max(0, Math.round(baseDelay * jitter)), remaining);
+        const delay = Math.min(Math.max(0, Math.round(baseDelay * jitter)), maxDelayMs, remaining);
         if (delay <= 0) break;
 
         const completed = await sleep(delay, signal);
