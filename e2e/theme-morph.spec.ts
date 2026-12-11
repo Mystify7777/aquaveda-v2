@@ -50,7 +50,7 @@ test.describe("atmospheric theme morph (#308)", () => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
     await page.addStyleTag({
-      content: "[data-testid='transition-regression'] { transition: opacity 400ms linear; }",
+      content: "@layer utilities { [data-testid='transition-regression'] { transition: opacity 400ms linear; } }",
     });
     await page.evaluate(() => {
       const component = document.createElement("div");
