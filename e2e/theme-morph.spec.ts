@@ -48,12 +48,10 @@ test.describe("atmospheric theme morph (#308)", () => {
 
   test("preserves component-owned non-color transitions during the theme morph", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await page.addInitScript(() => {
-      const style = document.createElement("style");
-      style.textContent = "[data-testid='transition-regression'] { transition: opacity 400ms linear; }";
-      document.head.append(style);
-    });
     await page.goto("/");
+    await page.addStyleTag({
+      content: "[data-testid='transition-regression'] { transition: opacity 400ms linear; }",
+    });
     await page.evaluate(() => {
       const component = document.createElement("div");
       component.dataset.testid = "transition-regression";
