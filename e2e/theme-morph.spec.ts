@@ -14,6 +14,12 @@ test.describe("atmospheric theme morph (#308)", () => {
 
     await toggle.click();
     await expect(page.locator("html")).toHaveClass(/dark/);
+    const transitionStyle = await page.evaluate(() => ({
+      properties: getComputedStyle(document.body).transitionProperty,
+      durations: getComputedStyle(document.body).transitionDuration,
+    }));
+    expect(transitionStyle.properties).toContain("background-color");
+    expect(transitionStyle.durations).toContain("550ms");
     await expect.poll(() =>
       page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     ).not.toBe(lightBackground);
