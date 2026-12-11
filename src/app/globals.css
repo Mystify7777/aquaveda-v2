@@ -80,7 +80,8 @@
     box-shadow 550ms ease-in-out,
     text-decoration-color 550ms ease-in-out,
     fill 550ms ease-in-out,
-    stroke 550ms ease-in-out;
+    stroke 550ms ease-in-out,
+    transform 150ms ease;
 }
 
 @theme inline {
