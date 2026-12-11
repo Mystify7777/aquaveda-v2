@@ -1,8 +1,8 @@
+import { parseAccountEntry, parseDirectoryPage } from "@/lib/accounts/directory-boundary";
+
 import { apiRequest } from "./client";
 import { buildApiUrl } from "./config";
 import type {
-  AdminAccountEntry,
-  AdminDirectoryPage,
   AdminDirectoryQuery,
   AdminHistoryPage,
 } from "./types/accounts";
@@ -19,17 +19,17 @@ const base = "/api/v1/accounts";
 type Init = { signal?: AbortSignal };
 
 export function getAccountDirectory(query: AdminDirectoryQuery = {}, init?: Init) {
-  return apiRequest<AdminDirectoryPage>(
-    buildApiUrl(base, query as Record<string, string | number | undefined>),
-    { cache: "no-store", signal: init?.signal },
-  );
+  return apiRequest<unknown>(buildApiUrl(base, query as Record<string, string | number | undefined>), {
+    cache: "no-store",
+    signal: init?.signal,
+  }).then(parseDirectoryPage);
 }
 
 export function getAccountEntry(userId: string, init?: Init) {
-  return apiRequest<AdminAccountEntry>(buildApiUrl(`${base}/${encodeURIComponent(userId)}`), {
+  return apiRequest<unknown>(buildApiUrl(`${base}/${encodeURIComponent(userId)}`), {
     cache: "no-store",
     signal: init?.signal,
-  });
+  }).then(parseAccountEntry);
 }
 
 export function getAccountHistory(userId: string, query: { page?: number } = {}, init?: Init) {

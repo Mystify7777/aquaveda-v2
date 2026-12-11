@@ -77,7 +77,24 @@ function DirectoryResults({ query }: { query: DirectoryQuery }) {
     );
   }
 
-  const { items, total, totalPages } = resource.data;
+  const { items, total, totalPages, omitted = 0 } = resource.data;
+  const matching = `${total} ${omitted > 0 ? "matching " : ""}${total === 1 ? "account" : "accounts"}`;
+  // `total` spans all pages; `omitted` only counts records from this page.
+  const countLine = omitted > 0 ? `${matching} · ${items.length} shown on this page · ${omitted} omitted on this page` : matching;
+  const omittedNotice = omitted > 0 && (
+    <p role="alert" className="border-border bg-muted/40 rounded-lg border px-3 py-2 text-sm">
+      {omitted === 1 ? "1 record" : `${omitted} records`} on this page could not be displayed because the server returned{" "}
+      {omitted === 1 ? "it" : "them"} in an unexpected shape. The remaining accounts are shown as received.
+    </p>
+  );
+  if (items.length === 0 && omitted > 0) {
+    return (
+      <div className="space-y-4">
+        {omittedNotice}
+        <p className="text-muted-foreground text-sm" role="status">{countLine}</p>
+      </div>
+    );
+  }
   if (items.length === 0) {
     if (total > 0) {
       return (
@@ -101,8 +118,9 @@ function DirectoryResults({ query }: { query: DirectoryQuery }) {
 
   return (
     <div className="space-y-4">
+      {omittedNotice}
       <p className="text-muted-foreground text-sm" role="status">
-        {total} {total === 1 ? "account" : "accounts"}
+        {countLine}
       </p>
       <div className="border-border overflow-x-auto rounded-xl border">
         <table className="w-full min-w-[40rem] text-left">

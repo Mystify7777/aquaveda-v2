@@ -20,6 +20,26 @@ Never returned: `passwordHash`, sessions, `authGeneration`, `accountStateVersion
 - `restriction.lapsed`: TEMPORARY restriction whose `expiresAt` has passed but whose lazy persisted lift has not happened yet. Reads never mutate (no lazy lift, no event). `accountState` is the **persisted** state.
 - `deletionPending` = `accountState === DELETION_PENDING`; `deletionRequestedAt` = `accountStateChangedAt` in that state. "Deletion notifications" (content/recipients) are deferred by ADR-0010 and not invented; the pending set is identified by state filter plus the `ACCOUNT_DELETION_REQUESTED` event in history.
 
+### Records without a stored role/state (#294)
+
+A legacy user created before the account-state fields existed can lack a **stored** `accountState`. The directory reads with `.lean()` (no schema
+defaults), so such a record used to leave the DTO with the key missing, a response that violated its own contract and crashed the Admin UI
+(`undefined.toLowerCase()` in a label helper). Contract now:
+
+- The DTO always sends the full key set; an absent `role`/`accountState` is an **explicit `null`**. It is never dropped and **never defaulted**
+  (the backend does not invent `ACTIVE`; the absence is reported).
+- **Remediation is data, not UI:** run the documented backfill (`backfill:account-state`, dry run first; see account-state-persistence.md). After it, every
+  user has a stored state and `null` should no longer occur.
+- The frontend validates at its API boundary (`src/lib/accounts/directory-boundary.ts`, **fail closed**): a missing/unknown role or empty state becomes `null` and renders as
+  **Unknown role / Unknown state** with a neutral badge and no governance actions; a record that cannot be represented safely (no usable `id`, or a `restriction`
+  that is **missing or malformed**: only an explicit `null` means "unrestricted") is omitted **and counted** (`omitted`), and the page says so, showing three
+  distinct numbers: matching total across pages, shown on this page, omitted on this page. One bad record never takes the page down. The page envelope must also satisfy the contract
+  (integer `page >= 1`, `limit >= 1`, `total >= 0`, `totalPages >= 0`, `totalPages == ceil(total / limit)`, no more items than `limit` or `total`); otherwise it is a
+  "response" error, not a half-rendered page.
+- The presentation helpers accept any value (`unknown`) as a second layer: absent/empty -> "Unknown ...", an unknown non-empty string is humanized.
+- **Known, unchanged:** the `accountState=ACTIVE` filter matches stored `ACTIVE` only, so an un-backfilled legacy user does not appear under it (it still
+  appears unfiltered, as "Unknown state"). The backfill fixes this too; the filter semantics were deliberately not changed here.
+
 ## Query contract (`GET /`; unknown params rejected 400, no silent unfiltered result)
 
 | Param | Rule |
