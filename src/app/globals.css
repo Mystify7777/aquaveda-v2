@@ -73,7 +73,7 @@
 :where(body, body *)::before,
 :where(body, body *)::after {
   transition:
-    color 550ms linear(0 0%, 0.03 40%, 0.12 65%, 0.45 82%, 1 100%),
+    color 550ms ease-in-out,
     background-color 550ms ease-in-out,
     border-color 550ms ease-in-out,
     outline-color 550ms ease-in-out,
