@@ -153,7 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const controller = new AbortController();
         initializationAbort.current = controller;
         const startedAt = Date.now();
-        let result;
+        let result: Awaited<ReturnType<typeof initializeAuthSessionWithRetry>>;
 
         try {
             result = await initializeAuthSessionWithRetry({
