@@ -10,7 +10,8 @@ import {
     register as registerRequest,
 } from "@/lib/api/auth";
 import type { AccountRestriction } from "@/lib/api/account-restriction";
-import { initializeAuthSessionWithRetry, restrictionForAccountState } from "@/lib/auth-state";
+import { createRefreshCoordinator, REFRESH_COORDINATION_KEY } from "@/lib/auth-refresh";
+import { initializeAuthSessionWithRetry, isExpectedRefreshRejection, restrictionForAccountState } from "@/lib/auth-state";
 import type { AuthUser } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/client";
 
@@ -47,13 +48,22 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 export const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000;
 export const ACCESS_TOKEN_REFRESH_SKEW_MS = 2 * 60 * 1000;
 export const ACCESS_TOKEN_REFRESH_DELAY_MS = ACCESS_TOKEN_TTL_MS - ACCESS_TOKEN_REFRESH_SKEW_MS;
-const REFRESH_COORDINATION_KEY = "aquaveda-auth-refreshed-at";
 const MAX_REFRESH_RETRY_DELAY_MS = 60 * 1000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [status, setStatus] = React.useState<AuthStatus>("initializing");
     const [user, setUser] = React.useState<AuthUser | null>(null);
     const [restriction, setRestriction] = React.useState<AccountRestriction | null>(null);
+    // ONE coordinator per provider: bootstrap, Strict Mode's re-run and the keep-alive timer all share its single-flight and
+    // its cross-tab Web Lock (see lib/auth-refresh.ts). Created lazily so it is stable across re-renders and effect re-runs.
+    const coordinatorRef = React.useRef<ReturnType<typeof createRefreshCoordinator<AuthUser>> | null>(null);
+    if (coordinatorRef.current === null) {
+        coordinatorRef.current = createRefreshCoordinator<AuthUser>({
+            refresh: () => refreshSession(),
+            getCurrentUser: () => getCurrentUser(),
+            isExpectedRejection: isExpectedRefreshRejection,
+        });
+    }
     const requestGeneration = React.useRef(0);
     const retryGeneration = React.useRef(0);
     const manualRetryInFlight = React.useRef(false);
@@ -138,9 +148,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [setAuthenticated]);
 
     const runInitialization = React.useCallback(async (generation: number) => {
+        const startedAt = Date.now();
         const result = await initializeAuthSessionWithRetry({
             getCurrentUser,
-            refreshSession,
+            // Bootstrap recovery goes through the SAME coordinated refresh as the timer (single-flight + Web Lock).
+            refreshSession: async () => (await coordinatorRef.current!.refresh({ since: startedAt })).user,
         });
 
         if (!mounted.current || generation !== retryGeneration.current || requestGeneration.current !== generation) return;
@@ -193,57 +205,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             timer = setTimeout(() => void refreshIfNeeded(), delayMs);
         };
 
-        const readRefreshMarker = () => {
-            try {
-                const value = window.localStorage.getItem(REFRESH_COORDINATION_KEY);
-                const timestamp = value ? Number(value) : 0;
-                return Number.isFinite(timestamp) ? timestamp : 0;
-            } catch {
-                return 0;
-            }
-        };
-
-        const writeRefreshMarker = () => {
-            try {
-                window.localStorage.setItem(REFRESH_COORDINATION_KEY, String(Date.now()));
-            } catch {
-                // Storage can be disabled. Web Locks still coordinate where available.
-            }
-        };
-
         const refreshIfNeeded = async () => {
             if (disposed || refreshing || statusRef.current !== "authenticated") return;
             refreshing = true;
+            // A login/logout/retry that happens while this refresh is in flight supersedes its result: a stale refresh must
+            // neither overwrite the newer session nor sign the newer session out.
+            const startedGeneration = requestGeneration.current;
+            const superseded = () => startedGeneration !== requestGeneration.current;
             try {
-                const run = async () => {
-                    // A tab may have waited for another tab's lock. Check the
-                    // shared marker only after acquiring the lock. Compare it
-                    // with this tab's refresh cycle start, not the timer firing
-                    // time, because background tabs can wake well after a peer.
-                    const refreshedAt = readRefreshMarker();
-                    if (refreshedAt > refreshCycleStartedAt) {
-                        const current = await getCurrentUser();
-                        if (current) {
-                            refreshCycleStartedAt = refreshedAt;
-                            return current;
-                        }
-                    }
-                    const result = await refreshSession();
-                    writeRefreshMarker();
-                    refreshCycleStartedAt = Date.now();
-                    return result;
-                };
-                const result = typeof navigator !== "undefined" && navigator.locks
-                    ? await navigator.locks.request("aquaveda-auth-refresh", run)
-                    : await run();
+                const outcome = await coordinatorRef.current!.refresh({ since: refreshCycleStartedAt });
                 if (disposed) return;
+                if (superseded()) {
+                    schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
+                    return;
+                }
                 retryAttempt = 0;
-                if (result) setAuthenticated(await withAccountState(result));
+                refreshCycleStartedAt = outcome.completedAt;
+                const resolved = await withAccountState(outcome.user);
+                if (disposed) return;
+                if (superseded()) {
+                    schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
+                    return;
+                }
+                setAuthenticated(resolved);
                 schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
             } catch (error) {
                 if (disposed) return;
                 if (error instanceof ApiError && error.kind === "aborted") return;
-
+                if (superseded()) {
+                    schedule(ACCESS_TOKEN_REFRESH_DELAY_MS);
+                    return;
+                }
                 const terminal = error instanceof ApiError &&
                     error.kind === "http" &&
                     error.status !== undefined &&
@@ -251,7 +243,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     error.status < 500 &&
                     error.status !== 408 &&
                     error.status !== 429;
-
                 if (terminal) {
                     setUser(null);
                     setRestriction(null);
@@ -263,7 +254,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     }
                     return;
                 }
-
                 // Network errors, timeouts, 408/429 and 5xx are transient.
                 // Exponential backoff is capped so recovery remains responsive.
                 retryAttempt += 1;
@@ -273,7 +263,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 refreshing = false;
             }
         };
-
         const reconcile = () => {
             if (document.visibilityState === "visible" && Date.now() >= refreshDueAt) {
                 if (timer) clearTimeout(timer);
