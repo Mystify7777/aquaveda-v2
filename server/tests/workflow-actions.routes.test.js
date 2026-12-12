@@ -54,11 +54,11 @@ describe("GET /:id/workflow carries the viewer's actions", () => {
     assert.deepEqual(await actionsOf(issue._id, w.other), []);
   });
 
-  it("an accepted grantee gets release/start, then release/resolve once in progress", async () => {
+  it("an accepted grantee gets release/start, then release/resolve/progress once in progress", async () => {
     const issue = await issueWithAcceptedGrant(w);
     assert.deepEqual(await actionsOf(issue._id, w.grantee), ["remediation.release", "remediation.start"]);
     assert.equal((await post(issue._id, "/start", w.grantee.token)).status, 200);
-    assert.deepEqual(await actionsOf(issue._id, w.grantee), ["remediation.release", "remediation.resolve"]);
+    assert.deepEqual(await actionsOf(issue._id, w.grantee), ["remediation.release", "remediation.resolve", "remediation.progress"]);
   });
 
   it("resolved: an independent EXPERT may verify or fail; ordinary viewers get nothing", async () => {
