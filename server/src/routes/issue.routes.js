@@ -8,6 +8,7 @@ import {
   releaseRemediation,
   withdrawRemediation,
   revokeRemediation,
+  recordRemediationProgress,
 } from "../services/remediation.service.js";
 import { toCreatedIssueDTO } from "../services/issue.dto.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
@@ -169,5 +170,6 @@ action("/:issueId/remediation/decline", noteBodySchema, "Remediation declined", 
 action("/:issueId/remediation/release", noteBodySchema, "Remediation released", withNote(releaseRemediation));
 action("/:issueId/remediation/withdraw", noteBodySchema, "Remediation withdrawn", withNote(withdrawRemediation));
 action("/:issueId/remediation/revoke", noteBodySchema, "Remediation revoked", withNote(revokeRemediation));
+action("/:issueId/remediation/progress", noteBodySchema, "Remediation progress recorded", withNote(recordRemediationProgress));
 
 export default issueRouter;
