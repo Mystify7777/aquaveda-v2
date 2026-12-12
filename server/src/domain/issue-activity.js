@@ -69,6 +69,7 @@ const LOG_TYPE = Object.freeze({
   released: "responsibility_released",
   withdrawn: "responsibility_withdrawn",
   revoked: "responsibility_revoked",
+  progress: "progress_noted",
 });
 
 /**
@@ -113,8 +114,8 @@ export function projectPublicActivityLog(issue, actorsById) {
         type,
         timestamp: e.timestamp,
         // Only acceptance names a person (the assignee becomes public then).
-        actor: e.type === "accepted" ? lookupActor(actorsById, e.grantee) : null,
-        note: null,
+        actor: e.type === "accepted" || e.type === "progress" ? lookupActor(actorsById, e.grantee) : null,
+        note: e.type === "progress" ? e.note ?? null : null,
       },
     });
   });
