@@ -14,7 +14,7 @@ import { requireActor, requireRole } from "./authorization.js";
 import { DomainError, DomainErrorCode, forbidden, invalidState, notFound, stateRace } from "./errors.js";
 
 /**
- * Remediation grant operations (ADR-0007). Domain service: it receives an
+ * Remediation grant and progress operations (ADR-0007 / ADR-0008). Domain service: it receives an
  * opaque `actorContext = { id, role }` and never decodes tokens.
  *
  * A grant is the ONLY source of remediation authority (the authority to move
