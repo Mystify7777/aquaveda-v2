@@ -36,6 +36,7 @@ export const WORKFLOW_ACTIONS = Object.freeze([
   "remediation.release",
   "remediation.start",
   "remediation.resolve",
+  "remediation.progress",
   "resolution.verify",
   "resolution.fail",
   "disposition.invalid",
@@ -82,6 +83,11 @@ const RULES = {
     deriveResponsibilityState(i.remediation) === "accepted",
 
   "remediation.resolve": (i, a) =>
+    i.status === "in_progress" &&
+    isGrantee(i.remediation, a?.id) &&
+    deriveResponsibilityState(i.remediation) === "accepted",
+
+  "remediation.progress": (i, a) =>
     i.status === "in_progress" &&
     isGrantee(i.remediation, a?.id) &&
     deriveResponsibilityState(i.remediation) === "accepted",
