@@ -161,24 +161,3 @@ export async function initializeAuthSessionWithRetry({
     return result;
 }
 
-/**
- * Bounded retry wrapper for the existing /me + /refresh bootstrap contract.
- * Only an explicit "unavailable" result is retried; anonymous and
- * session-failure remain terminal. The final result preserves the classifier.
- */
-export async function initializeAuthSessionWithRetry({
-    getCurrentUser,
-    refreshSession,
-    retryDelays = AUTH_BOOTSTRAP_RETRY_DELAYS_MS,
-    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-}) {
-    let result = await initializeAuthSession({ getCurrentUser, refreshSession });
-
-    for (const delay of retryDelays) {
-        if (result.status !== "unavailable") break;
-        await wait(delay, sleep);
-        result = await initializeAuthSession({ getCurrentUser, refreshSession });
-    }
-
-    return result;
-}
