@@ -125,7 +125,7 @@ export interface IssueActivityEntry {
   type: IssueActivityType;
   timestamp: string;
   actor: PublicActor | null;
-  /** Public transition note (UNTRUSTED user text) or null. */
+  /** Public transition/progress note (UNTRUSTED user text) or null. */
   note: string | null;
   fromStatus?: IssueStatus | null;
   toStatus?: IssueStatus;
