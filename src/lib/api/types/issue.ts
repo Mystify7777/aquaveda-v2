@@ -112,7 +112,8 @@ export type IssueActivityType =
   | "responsibility_declined"
   | "responsibility_released"
   | "responsibility_withdrawn"
-  | "responsibility_revoked";
+  | "responsibility_revoked"
+  | "progress_noted";
 
 /**
  * One entry of the server-provided public activity log, already in the
