@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { sendSuccess, sendError, sendValidationError } from "../src/http/respond.js";
+import { isClientSafeReason } from "../src/http/reasons.js";
 import {
   notFound,
   unauthorized,
@@ -134,6 +135,13 @@ describe("sendError — unmapped/unknown errors", () => {
     sendError(res, new Error("raw driver error with a stack trace"));
     assert.equal(res.calls.status, 500);
     assert.equal(res.calls.json.message, "Internal server error");
+  });
+});
+
+describe("client-safe reason allowlist", () => {
+  it("exposes the remediation progress cap reason and rejects arbitrary values", () => {
+    assert.equal(isClientSafeReason("PROGRESS_CAP_REACHED"), true);
+    assert.equal(isClientSafeReason("INTERNAL_DATABASE_DETAIL"), false);
   });
 });
 
