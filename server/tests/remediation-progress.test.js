@@ -26,12 +26,12 @@ after(async () => {
   await app.close();
   await teardownTestDb();
 });
-beforeEach(async () => {
-  await clearCollections();
-  w = await makeWorld();
-});
+beforeEach(clearCollections);
 
 describe("remediation progress domain contract (ADR-0008 §4)", () => {
+  beforeEach(async () => {
+    w = await makeWorld();
+  });
   it("only the accepted grantee can append a normalized progress note while in_progress", async () => {
     const issue = await inProgressIssue(w);
     const before = await raw(issue._id);
@@ -125,7 +125,6 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
 
 describe("remediation progress HTTP and public projection", () => {
   beforeEach(async () => {
-    await clearCollections();
     w = await makeHttpWorld();
   });
 
