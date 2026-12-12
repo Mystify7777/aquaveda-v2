@@ -21,11 +21,11 @@ const issue = (status, over = {}) => ({ status, statusHistory: [], ...over });
 const acts = (i, a) => evaluateWorkflowActions(i, a);
 
 describe("evaluateWorkflowActions: the action vocabulary", () => {
-  it("is exactly the fourteen operations that exist today, in a stable order", () => {
+  it("is exactly the fifteen operations that exist today, in a stable order", () => {
     assert.deepEqual([...WORKFLOW_ACTIONS], [
       "acknowledge", "remediation.grant", "remediation.withdraw", "remediation.revoke",
       "remediation.accept", "remediation.decline", "remediation.release",
-      "remediation.start", "remediation.resolve", "resolution.verify", "resolution.fail",
+      "remediation.start", "remediation.resolve", "remediation.progress", "resolution.verify", "resolution.fail",
       "disposition.invalid", "disposition.duplicate", "disposition.withdraw",
     ]);
   });
@@ -124,7 +124,7 @@ describe("an ADMIN who is the grantee holds the grant's participation actions as
       "remediation.revoke", "remediation.release", "remediation.start",
     ]);
     assert.deepEqual(acts(issue("in_progress", { remediation: grant({ acceptedAt: T }) }), ADMIN_GRANTEE), [
-      "remediation.revoke", "remediation.release", "remediation.resolve",
+      "remediation.revoke", "remediation.release", "remediation.resolve", "remediation.progress",
     ]);
   });
 
@@ -143,7 +143,7 @@ describe("grantee operations come from the grant RECORD, never from role", () =>
 
   it("accepted, acknowledged: release and start; accepted, in_progress: release and resolve", () => {
     assert.deepEqual(acts(issue("acknowledged", { remediation: grant({ acceptedAt: T }) }), GRANTEE), ["remediation.release", "remediation.start"]);
-    assert.deepEqual(acts(issue("in_progress", { remediation: grant({ acceptedAt: T }) }), GRANTEE), ["remediation.release", "remediation.resolve"]);
+    assert.deepEqual(acts(issue("in_progress", { remediation: grant({ acceptedAt: T }) }), GRANTEE), ["remediation.release", "remediation.resolve", "remediation.progress"]);
   });
 
   it("assigned is not enough: a PENDING grantee cannot start or resolve", () => {
