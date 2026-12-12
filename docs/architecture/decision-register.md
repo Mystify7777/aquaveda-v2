@@ -1538,3 +1538,8 @@ ADR-0016 is accepted for implementation. Operational defaults are locked by the 
 ## Accepted — Knowledge inline image contract (Issue #297)
 
 ADR-0017 records the Knowledge-only inline image architecture and Cloudinary Free selection, with a hard implementation gate on proving private/authenticated delivery in the actual target Free account. The application-facing asset ID is stable, opaque and provider-independent; Knowledge body remains a string using `![alt](asset:knowledge-image-id "Optional caption")`. Submitted revisions preserve the exact body string as the source of truth for asset references. Assets are scoped to the Knowledge identity, immutable author and logical working revision; previously published/rejected same-article assets may be carried forward by the same author. Only references from the exact currently published revision may be publicly delivered. Shared `UserText` remains unchanged. No public uploads, arbitrary URLs, HTML or SVG. See [ADR-0017](../adr/ADR-0017-knowledge-inline-images.md), Issue #297, and the coordination comment on #290.
+
+
+## Proposed — In-app notifications (Issue #319)
+
+[ADR-0018](../adr/ADR-0018-in-app-notification-delivery.md) proposes an in-app-only notification inbox, explicit event/recipient/visibility rules, a per-recipient idempotent notification projection, and source-local same-document outboxes. It remains **proposed**: no persistence, API, worker, or UI implementation is authorized until the event matrix, collection/indexes, preferences, retention, account-state behavior, worker trigger, and source-deletion handling are accepted.
