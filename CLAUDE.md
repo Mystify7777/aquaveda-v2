@@ -4,6 +4,8 @@
 
 ## Current Milestone
 
+Issue #297 (Knowledge inline images) — **architecture gate only; NO implementation, by decision (ADR-0017 hard stop).** ADR-0017 is on `main` and forbids any upload or rendering code until the owner's actual Cloudinary Free account proves authenticated delivery, signed eager derivatives, anonymous denial, signed success and no paid add-on. Prepared: `docs/architecture/knowledge-image-delivery-proof.md` (runbook plus a zero-dependency, self-cleaning, redacting proof script; verified only against a local mock, never against Cloudinary, which this sandbox cannot reach) and an ADR-0017 update recording open decisions: plain signed URLs do not expire on Free, so unapproved assets need an application proxy; the on-the-fly-transformation statement needs evidence (`I1`); and readiness notes (shared parser, revision-snapshot asset set, new asset ADR, #293 sequencing). **Next step is the owner running the script**; a `FAIL` or `INCONCLUSIVE` means stop and reopen the ADR.
+
 **Latest main updates (2026-12-11):** PR [#313](https://github.com/Mystify7777/aquaveda-v2/pull/313) hardened the Admin directory against legacy records; PR [#314](https://github.com/Mystify7777/aquaveda-v2/pull/314) added cross-context session-refresh coordination. Both are merged to `main`.
 
 
