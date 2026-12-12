@@ -9,9 +9,11 @@ export const AUTH_STATUSES = [
     "suspended",
 ];
 
-// Automatic recovery is intentionally short and bounded: initial request +
-// two retries, with a small backoff to give a cold-starting backend time to wake.
-export const AUTH_BOOTSTRAP_RETRY_DELAYS_MS = [500, 1500];
+// Cold-start recovery applies only to the initial session bootstrap, never runtime refresh.
+export const AUTH_BOOTSTRAP_MAX_ELAPSED_MS = 75_000;
+export const AUTH_BOOTSTRAP_INITIAL_DELAY_MS = 1_000;
+export const AUTH_BOOTSTRAP_MAX_DELAY_MS = 15_000;
+export const AUTH_BOOTSTRAP_JITTER_RATIO = 0.2;
 
 /**
  * Account states the frontend interprets (#251). Everything else (ACTIVE, absent,
@@ -97,28 +99,65 @@ export async function initializeAuthSession({ getCurrentUser, refreshSession }) 
     }
 }
 
-function wait(ms, sleep) {
-    return sleep(ms);
+function defaultSleep(ms, signal) {
+    return new Promise((resolve) => {
+        if (signal?.aborted) {
+            resolve(false);
+            return;
+        }
+
+        const abort = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", abort);
+            resolve(false);
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener("abort", abort);
+            resolve(true);
+        }, ms);
+        signal?.addEventListener("abort", abort, { once: true });
+    });
 }
 
 /**
- * Bounded retry wrapper for the existing /me + /refresh bootstrap contract.
- * Only an explicit "unavailable" result is retried; anonymous and
- * session-failure remain terminal. The final result preserves the classifier.
+ * Bounded cold-start recovery for the initial /me + /refresh bootstrap only.
+ * The elapsed-time budget includes backoff and request time. Injected clock,
+ * randomness and sleep keep the policy deterministic in tests.
  */
 export async function initializeAuthSessionWithRetry({
     getCurrentUser,
     refreshSession,
-    retryDelays = AUTH_BOOTSTRAP_RETRY_DELAYS_MS,
-    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    maxElapsedMs = AUTH_BOOTSTRAP_MAX_ELAPSED_MS,
+    initialDelayMs = AUTH_BOOTSTRAP_INITIAL_DELAY_MS,
+    maxDelayMs = AUTH_BOOTSTRAP_MAX_DELAY_MS,
+    jitterRatio = AUTH_BOOTSTRAP_JITTER_RATIO,
+    sleep = defaultSleep,
+    now = () => Date.now(),
+    random = () => Math.random(),
+    signal,
 }) {
+    const startedAt = now();
     let result = await initializeAuthSession({ getCurrentUser, refreshSession });
+    let attempt = 0;
 
-    for (const delay of retryDelays) {
-        if (result.status !== "unavailable") break;
-        await wait(delay, sleep);
+    while (result.status === "unavailable" && !signal?.aborted) {
+        const elapsed = Math.max(0, now() - startedAt);
+        const remaining = maxElapsedMs - elapsed;
+        if (remaining <= 0) break;
+
+        const baseDelay = Math.min(initialDelayMs * (2 ** attempt), maxDelayMs);
+        const jitter = 1 + ((Math.min(1, Math.max(0, random())) * 2) - 1) * jitterRatio;
+        const delay = Math.min(Math.max(0, Math.round(baseDelay * jitter)), maxDelayMs, remaining);
+        if (delay <= 0) break;
+
+        const completed = await sleep(delay, signal);
+        if (completed === false || signal?.aborted) break;
+        if (now() - startedAt >= maxElapsedMs) break;
+
+        attempt += 1;
         result = await initializeAuthSession({ getCurrentUser, refreshSession });
     }
 
     return result;
 }
+
