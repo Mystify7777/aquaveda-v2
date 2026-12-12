@@ -35,7 +35,7 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
   it("only the accepted grantee can append a normalized progress note while in_progress", async () => {
     const issue = await inProgressIssue(w);
     const before = await raw(issue._id);
-    const originalGrant = structuredClone(before.remediation);
+    const originalGrant = JSON.stringify(before.remediation);
     const updated = await recordRemediationProgress(asActor(w.grantee), issue._id, {
       note: "  Checked   the pump.\r\n\r\n Flow is stable.  ",
     });
@@ -43,7 +43,7 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
     assert.equal(updated.status, "in_progress");
     assert.equal(stored.status, "in_progress");
     assert.equal(stored.statusHistory.length, 3);
-    assert.deepEqual(stored.remediation, originalGrant, "progress must not mutate the current grant");
+    assert.equal(JSON.stringify(stored.remediation), originalGrant, "progress must not mutate the current grant");
     assert.equal(stored.remediationHistory.at(-1).type, "progress");
     assert.equal(stored.remediationHistory.at(-1).note, "Checked the pump.\n\nFlow is stable.");
     assert.equal(String(stored.remediationHistory.at(-1).actor), w.grantee.id);
