@@ -40,6 +40,7 @@ const KNOWN_ACTIVITY_TYPES = {
   responsibility_released: true,
   responsibility_withdrawn: true,
   responsibility_revoked: true,
+  progress_noted: true,
 } satisfies Record<IssueActivityType, true>;
 
 const KNOWN_NEXT_ACTIONS = {
@@ -106,7 +107,7 @@ describe("IssueDetail with a recorded real API payload", () => {
     const items = within(screen.getByRole("region", { name: "Timeline" })).getAllByRole("listitem");
     expect(items).toHaveLength(issue.activity.length);
     const kinds = items.map((li) => li.querySelector("p")?.textContent);
-    expect(kinds).toEqual(issue.activity.map((e) => (e.type.startsWith("responsibility_") ? "Responsibility" : "Status")));
+    expect(kinds).toEqual(issue.activity.map((e) => (e.type.startsWith("responsibility_") || e.type === "progress_noted" ? "Responsibility" : "Status")));
     expect(items[0]).toHaveTextContent("Issue reported");
     // the pending offer shows no actor; the acceptance names the responsible party
     const offered = items[issue.activity.findIndex((e) => e.type === "responsibility_offered")];
