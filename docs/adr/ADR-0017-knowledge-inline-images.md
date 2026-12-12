@@ -99,3 +99,26 @@ Images are responsive, preserve aspect ratio, provide dimensions when known to a
 - Cloudinary plan/billing: https://cloudinary.com/documentation/billing_and_plans
 - Cloudinary media access control: https://cloudinary.com/documentation/control_access_to_media
 - Cloudinary upload parameters: https://cloudinary.com/documentation/upload_parameters
+
+## Update: pre-implementation review (the hard stop is still in force)
+
+**Status: the gate has not been passed and no implementation is authorized.** The reproducible procedure and tool for the owner to prove the five
+conditions on the actual Free account are in `docs/architecture/knowledge-image-delivery-proof.md`. The findings below come from reviewing this ADR
+against Cloudinary's documentation and this repository. They are **open decisions for the owner**, not changes to the ADR above.
+
+1. **"Short-lived signed delivery URL" is not available on the Free plan (conflicts with the Upload and Approval steps).** A plain Cloudinary signed
+   URL (`s--...--`) has no expiry; time-limited access is the token-based option, which is a separate paid capability, and Cloudinary itself notes that
+   signing does not prevent link sharing. Consequences: (a) for an **approved** image a signed URL is effectively a permanent capability URL, which is
+   acceptable because approval makes the image public by design; (b) for a **pending, rejected or unattached** image it is not acceptable to hand a
+   permanent capability URL to a browser, so any author or reviewer preview of such an image must go through an **application delivery proxy** that
+   authorizes each read (the ADR's own fallback), and no Cloudinary URL for those assets may ever be returned. Decision needed: proxy for
+   unapproved assets only (signed URLs for approved ones), or proxy for everything.
+2. **"Authenticated assets cannot use on-the-fly transformations" must be settled by evidence.** The proof script's informational check `I1` records
+   whether a validly signed on-the-fly transformation is served. If it is, the ADR text should say that derivatives are generated eagerly **by design**
+   (predictable cost and a closed set of sizes), not that anything else is impossible.
+3. **Readiness notes (not decisions).** (a) The reference syntax needs one pure parser used by the renderer (`src/lib/content/user-text.ts`, the
+   existing Markdown-like subset) and by the backend (to derive the asset set for ownership and revision-snapshot validation); the repository's
+   contract-boundary precedent (`src/lib/issues/discovery-contract.ts` re-exporting pure backend helpers) fits. (b) `KnowledgeRevision` (#307) is
+   immutable, so the asset set belongs on the revision snapshot, derived from and validated against its body. (c) Asset records are a new persistence
+   concept and need their own ADR (collection and lifecycle). (d) The body renderer on `main` is the plain subset from #88: ADR-0017 assumes the
+   richer Markdown from #293, so that sequencing must be confirmed before any rendering work.
