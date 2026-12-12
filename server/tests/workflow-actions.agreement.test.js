@@ -10,6 +10,7 @@ import {
   declineRemediation,
   grantRemediation,
   releaseRemediation,
+  recordRemediationProgress,
   revokeRemediation,
   withdrawRemediation,
 } from "../src/services/remediation.service.js";
@@ -29,7 +30,7 @@ import {
 /**
  * AGREEMENT: `workflow.actions` must equal what the real services permit.
  *
- * For every scenario (an Issue state) and every actor class, each of the eleven
+ * For every scenario (an Issue state) and every actor class, each of the fifteen
  * operations is actually attempted against the real services (real MongoDB):
  *   - an operation NOT in `actions` must be refused (FORBIDDEN / INVALID_STATE)
  *     and must change nothing;
@@ -59,6 +60,7 @@ const OPS = {
   "remediation.release": (a, id) => releaseRemediation(a, id, { note: "n" }),
   "remediation.start": (a, id) => changeStatus(a, id, "in_progress", { expectedFrom: "acknowledged" }),
   "remediation.resolve": (a, id) => changeStatus(a, id, "resolved", { note: "n", expectedFrom: "in_progress" }),
+  "remediation.progress": (a, id) => recordRemediationProgress(a, id, { note: "n" }),
   "resolution.verify": (a, id) => changeStatus(a, id, "verified", { note: "n", expectedFrom: "resolved" }),
   "resolution.fail": (a, id) => changeStatus(a, id, "in_progress", { note: "n", expectedFrom: "resolved" }),
 };
