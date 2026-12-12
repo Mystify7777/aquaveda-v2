@@ -1538,3 +1538,10 @@ ADR-0016 is accepted for implementation. Operational defaults are locked by the 
 ## Accepted — Knowledge inline image contract (Issue #297)
 
 ADR-0017 records the Knowledge-only inline image architecture and Cloudinary Free selection, with a hard implementation gate on proving private/authenticated delivery in the actual target Free account. The application-facing asset ID is stable, opaque and provider-independent; Knowledge body remains a string using `![alt](asset:knowledge-image-id "Optional caption")`. Submitted revisions preserve the exact body string as the source of truth for asset references. Assets are scoped to the Knowledge identity, immutable author and logical working revision; previously published/rejected same-article assets may be carried forward by the same author. Only references from the exact currently published revision may be publicly delivered. Shared `UserText` remains unchanged. No public uploads, arbitrary URLs, HTML or SVG. See [ADR-0017](../adr/ADR-0017-knowledge-inline-images.md), Issue #297, and the coordination comment on #290.
+
+
+## Implemented — Remediation progress notes (Issue #316)
+
+ADR-0008 §4 is implemented as an append-only `progress` event in `Issue.remediationHistory`. The accepted grantee alone may append a normalized note while the Issue is `in_progress`; the write is pinned to the exact grant and actor, and the 50-event-per-grant cap is enforced in the atomic update. Events survive grant removal and a replacement grant receives a fresh cap.
+
+The authenticated mutation route is `POST /api/v1/issues/:issueId/remediation/progress`. The public detail activity projection exposes only `progress_noted`, the accepted assignee as actor, and the progress note; raw remediation history remains private and list payloads remain unchanged. The Issue workflow capability is `remediation.progress`. Client-safe cap reason: `PROGRESS_CAP_REACHED`.
