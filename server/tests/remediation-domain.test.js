@@ -14,8 +14,8 @@ describe("remediation domain rules", () => {
     assert.deepEqual([...GRANT_OPERATION_STATUSES], ["acknowledged", "in_progress"]);
   });
 
-  it("defines exactly the six ADR-0007 event types", () => {
-    assert.deepEqual([...REMEDIATION_EVENT_TYPES], ["granted", "accepted", "declined", "released", "withdrawn", "revoked"]);
+  it("defines the six ADR-0007 grant events plus the ADR-0008 progress event", () => {
+    assert.deepEqual([...REMEDIATION_EVENT_TYPES], ["granted", "accepted", "declined", "released", "withdrawn", "revoked", "progress"]);
   });
 
   it("derives unassigned / pending / accepted from the grant record only", () => {
