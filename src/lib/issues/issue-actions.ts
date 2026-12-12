@@ -15,6 +15,7 @@ export const WORKFLOW_ACTIONS = [
   "remediation.release",
   "remediation.start",
   "remediation.resolve",
+  "remediation.progress",
   "resolution.verify",
   "resolution.fail",
   "disposition.invalid",
@@ -48,6 +49,7 @@ export const ACTION_SPECS: Record<WorkflowAction, ActionSpec> = {
   "remediation.release": { label: "Release remediation", confirmLabel: "Confirm release", path: "remediation/release", note: "optional", destructive: true },
   "remediation.start": { label: "Start remediation", confirmLabel: "Confirm start", path: "start", note: "optional" },
   "remediation.resolve": { label: "Mark resolved", confirmLabel: "Confirm resolution", path: "resolve", note: "required", noteLabel: "Resolution note" },
+  "remediation.progress": { label: "Add progress update", confirmLabel: "Post update", path: "remediation/progress", note: "required", noteLabel: "Progress update" },
   "resolution.verify": { label: "Verify resolution", confirmLabel: "Confirm verification", path: "verify", note: "required", noteLabel: "Verification rationale" },
   "disposition.invalid": {
     label: "Mark invalid",
