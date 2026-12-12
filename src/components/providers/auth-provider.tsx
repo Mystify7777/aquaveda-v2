@@ -68,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const retryGeneration = React.useRef(0);
     const manualRetryInFlight = React.useRef(false);
     const mounted = React.useRef(false);
+    const initializationAbort = React.useRef<AbortController | null>(null);
     // Retry is an event callback. Read the latest status from a ref so a callback
     // captured by a previous render cannot silently ignore a retry after the
     // unavailable state has just been committed.
@@ -148,14 +149,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [setAuthenticated]);
 
     const runInitialization = React.useCallback(async (generation: number) => {
+        initializationAbort.current?.abort();
+        const controller = new AbortController();
+        initializationAbort.current = controller;
         const startedAt = Date.now();
-        const result = await initializeAuthSessionWithRetry({
-            getCurrentUser,
-            // Bootstrap recovery goes through the SAME coordinated refresh as the timer (single-flight + Web Lock).
-            refreshSession: async () => (await coordinatorRef.current!.refresh({ since: startedAt })).user,
-        });
+        let result: Awaited<ReturnType<typeof initializeAuthSessionWithRetry>>;
 
-        if (!mounted.current || generation !== retryGeneration.current || requestGeneration.current !== generation) return;
+        try {
+            result = await initializeAuthSessionWithRetry({
+                getCurrentUser,
+                // Bootstrap recovery goes through the SAME coordinated refresh as the timer (single-flight + Web Lock).
+                refreshSession: async () => (await coordinatorRef.current!.refresh({ since: startedAt })).user,
+                signal: controller.signal,
+            });
+        } finally {
+            if (initializationAbort.current === controller) initializationAbort.current = null;
+        }
+
+        if (controller.signal.aborted || !mounted.current || generation !== retryGeneration.current || requestGeneration.current !== generation) return;
         if (result.user) {
             setAuthenticated(result.user);
         } else {
@@ -289,6 +300,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         return () => {
             mounted.current = false;
+            initializationAbort.current?.abort();
+            initializationAbort.current = null;
             // Invalidates results from an in-flight retry on unmount/Strict Mode cleanup.
             if (retryGeneration.current === generation) retryGeneration.current += 1;
             manualRetryInFlight.current = false;

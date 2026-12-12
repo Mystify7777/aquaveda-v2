@@ -106,15 +106,55 @@ describe("AuthProvider session bootstrap and account state", () => {
     expect(state()).toBe("session-failure|-|-");
   });
 
-  it("unavailable (network) is unchanged: retried, then unavailable", async () => {
+  it("recovers when the backend wakes after the former two-second retry window", async () => {
     vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      let attempts = 0;
+      routes["/me"] = () => {
+        attempts += 1;
+        if (attempts < 4) throw new TypeError("Failed to fetch");
+        return json(200, me("active").body);
+      };
+      mount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(state()).toBe("authenticated|USER|-");
+      expect(calls.filter((c) => c === "/me")).toHaveLength(4);
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps unavailable after the bounded cold-start recovery window is exhausted", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
       routes["/me"] = () => { throw new TypeError("Failed to fetch"); };
       mount();
-      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(75_000); });
       expect(state()).toBe("unavailable|-|-");
-      expect(calls.filter((c) => c === "/me")).toHaveLength(3);
+      expect(calls.filter((c) => c === "/me")).toHaveLength(8);
     } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels pending bootstrap retry timers on unmount", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      routes["/me"] = () => { throw new TypeError("Failed to fetch"); };
+      const view = mount();
+      await act(async () => { await Promise.resolve(); });
+      const attemptsBeforeUnmount = calls.filter((c) => c === "/me").length;
+      expect(attemptsBeforeUnmount).toBe(1);
+      view.unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+      expect(calls.filter((c) => c === "/me")).toHaveLength(attemptsBeforeUnmount);
+    } finally {
+      random.mockRestore();
       vi.useRealTimers();
     }
   });
