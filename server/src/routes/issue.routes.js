@@ -157,7 +157,7 @@ action("/:issueId/resolve", noteBodySchema, "Issue resolved", transition("resolv
 action("/:issueId/verify", noteBodySchema, "Resolution verified", transition("verified", "resolved"));
 action("/:issueId/fail-verification", noteBodySchema, "Verification failed; remediation continues", transition("in_progress", "resolved"));
 
-// Remediation grant operations (ADR-0007 §2).
+// Remediation grant operations (ADR-0007 §2) and progress notes (ADR-0008 §4).
 action(
   "/:issueId/remediation/grant",
   grantRemediationSchema,
