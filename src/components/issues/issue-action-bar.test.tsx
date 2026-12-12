@@ -263,4 +263,27 @@ describe("IssueActionBar — failures", () => {
     await submitAcknowledge();
     expect(await screen.findByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/auth/login");
   });
+
+  it("posts progress notes only when the server advertises the capability", async () => {
+    getWf.mockResolvedValue(wf("remediation.progress"));
+    exec.mockResolvedValue({ issue: {}, workflow: wf("remediation.progress") });
+    render(<IssueActionBar issueId="i1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Add progress update" }));
+    const form = screen.getByRole("form", { name: "Add progress update" });
+    const note = screen.getByLabelText(/progress update/i);
+    await user.click(within(form).getByRole("button", { name: "Post update" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/required/i);
+    expect(exec).not.toHaveBeenCalled();
+
+    await user.type(note, "Inspected the filter and restored normal flow.");
+    await user.click(within(form).getByRole("button", { name: "Post update" }));
+    await waitFor(() => expect(exec).toHaveBeenCalledWith(
+      "i1",
+      "remediation.progress",
+      expect.objectContaining({ note: "Inspected the filter and restored normal flow." }),
+    ));
+  });
+
 });
