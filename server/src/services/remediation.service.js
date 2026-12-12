@@ -311,3 +311,90 @@ export function withdrawRemediation(actorContext, issueId, { note } = {}) {
 export function revokeRemediation(actorContext, issueId, { note } = {}) {
   return removeGrantByAuthority({ actorContext, issueId, note, role: "ADMIN", type: "revoked" });
 }
+
+
+/**
+ * Record accountable progress for the accepted grantee (ADR-0008 §4).
+ * The append is pinned to the exact grant and actor, and the per-grant cap
+ * is enforced inside the same atomic update to remain safe under concurrency.
+ */
+export async function recordRemediationProgress(actorContext, issueId, { note } = {}) {
+  requireActor(actorContext);
+  const issue = await loadIssue(issueId);
+  const grant = requireCurrentGrantee(issue, actorContext);
+
+  if (issue.status !== "in_progress" || deriveResponsibilityState(grant) !== "accepted") {
+    throw invalidState("progress can be recorded only by the accepted grantee while remediation is in progress");
+  }
+
+  const parsedNote = parseOptionalNote(note, { required: true });
+  const countForGrant = (issue.remediationHistory ?? []).filter(
+    (entry) => entry.type === "progress" && String(entry.grantId) === String(grant.grantId),
+  ).length;
+  if (countForGrant >= 50) {
+    throw invalidState("the progress update limit for this grant has been reached", {
+      reason: "PROGRESS_CAP_REACHED",
+    });
+  }
+
+  const now = new Date();
+  const updated = await Issue.findOneAndUpdate(
+    {
+      _id: issueId,
+      status: "in_progress",
+      "remediation.grantId": grant.grantId,
+      "remediation.actor": actorContext.id,
+      "remediation.acceptedAt": { $ne: null },
+      $expr: {
+        $lt: [
+          {
+            $size: {
+              $filter: {
+                input: { $ifNull: ["$remediationHistory", []] },
+                as: "entry",
+                cond: {
+                  $and: [
+                    { $eq: ["$$entry.type", "progress"] },
+                    { $eq: ["$$entry.grantId", grant.grantId] },
+                  ],
+                },
+              },
+            },
+          },
+          50,
+        ],
+      },
+    },
+    {
+      $push: {
+        remediationHistory: event({
+          type: "progress",
+          grant,
+          actor: actorContext.id,
+          grantee: actorContext.id,
+          now,
+          note: parsedNote,
+        }),
+      },
+    },
+    { new: true, runValidators: true },
+  );
+
+  if (updated) return updated;
+
+  const current = await loadIssue(issueId);
+  const sameGrant =
+    current.status === "in_progress" &&
+    String(current.remediation?.grantId) === String(grant.grantId) &&
+    String(current.remediation?.actor) === String(actorContext.id) &&
+    !!current.remediation?.acceptedAt;
+  const currentCount = (current.remediationHistory ?? []).filter(
+    (entry) => entry.type === "progress" && String(entry.grantId) === String(grant.grantId),
+  ).length;
+  if (sameGrant && currentCount >= 50) {
+    throw invalidState("the progress update limit for this grant has been reached", {
+      reason: "PROGRESS_CAP_REACHED",
+    });
+  }
+  throw stateRace(`Issue ${issueId} or its remediation grant changed before this progress update could be applied`);
+}
