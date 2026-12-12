@@ -105,7 +105,7 @@ const remediationGrantSchema = new Schema(
   { _id: false },
 );
 
-// Append-only audit trail of responsibility changes (ADR-0007 §5). Deliberately
+// Append-only audit trail of responsibility changes and progress notes (ADR-0007 §5 / ADR-0008 §4). Deliberately
 // separate from statusHistory (different shape, events and audience;
 // ADR-0005: no generic shared history abstraction).
 const issueDispositionSchema = new Schema(
