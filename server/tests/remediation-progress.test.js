@@ -2,7 +2,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Issue } from "../src/models/Issue.js";
-import { recordRemediationProgress } from "../src/services/remediation.service.js";
+import { acceptRemediation, grantRemediation, recordRemediationProgress, withdrawRemediation } from "../src/services/remediation.service.js";
 import { setupTestDb, teardownTestDb, clearCollections } from "./helpers/testDb.js";
 import {
   asActor,
@@ -91,10 +91,15 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
     const issue = await inProgressIssue(w);
     const firstGrant = (await raw(issue._id)).remediation.grantId;
     await recordRemediationProgress(asActor(w.grantee), issue._id, { note: "First grant update" });
-    await Issue.updateOne({ _id: issue._id }, { $unset: { remediation: "" } });
-    const replacement = await Issue.findById(issue._id);
-    assert.equal(replacement.remediation, undefined);
-    assert.equal((await raw(issue._id)).remediationHistory.filter((e) => e.type === "progress" && String(e.grantId) === String(firstGrant)).length, 1);
+    await withdrawRemediation(asActor(w.expert1), issue._id, { note: "Reassigning the work." });
+    await grantRemediation(asActor(w.expert1), issue._id, w.grantee.id);
+    await acceptRemediation(asActor(w.grantee), issue._id);
+    const replacement = await raw(issue._id);
+    assert.notEqual(String(replacement.remediation.grantId), String(firstGrant));
+    assert.equal(replacement.remediationHistory.filter((e) => e.type === "progress" && String(e.grantId) === String(firstGrant)).length, 1);
+    assert.equal(replacement.remediationHistory.filter((e) => e.type === "progress" && String(e.grantId) === String(replacement.remediation.grantId)).length, 0);
+    await recordRemediationProgress(asActor(w.grantee), issue._id, { note: "Replacement grant update" });
+    assert.equal((await raw(issue._id)).remediationHistory.filter((e) => e.type === "progress" && String(e.grantId) === String(replacement.remediation.grantId)).length, 1);
   });
 });
 
