@@ -11,6 +11,7 @@ import {
   issueWithPendingGrant,
   makeWorld,
   raw,
+  withInterleave,
 } from "./helpers/lifecycleFixtures.js";
 import { assertNoPrivateKeys, makeHttpWorld, startIssueHttpApp } from "./helpers/issueHttp.js";
 
@@ -33,6 +34,8 @@ beforeEach(async () => {
 describe("remediation progress domain contract (ADR-0008 §4)", () => {
   it("only the accepted grantee can append a normalized progress note while in_progress", async () => {
     const issue = await inProgressIssue(w);
+    const before = await raw(issue._id);
+    const originalGrant = structuredClone(before.remediation);
     const updated = await recordRemediationProgress(asActor(w.grantee), issue._id, {
       note: "  Checked   the pump.\r\n\r\n Flow is stable.  ",
     });
@@ -40,6 +43,7 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
     assert.equal(updated.status, "in_progress");
     assert.equal(stored.status, "in_progress");
     assert.equal(stored.statusHistory.length, 3);
+    assert.deepEqual(stored.remediation, originalGrant, "progress must not mutate the current grant");
     assert.equal(stored.remediationHistory.at(-1).type, "progress");
     assert.equal(stored.remediationHistory.at(-1).note, "Checked the pump.\n\nFlow is stable.");
     assert.equal(String(stored.remediationHistory.at(-1).actor), w.grantee.id);
@@ -60,6 +64,22 @@ describe("remediation progress domain contract (ADR-0008 §4)", () => {
     await expectCode(recordRemediationProgress(asActor(w.grantee), issue._id, { note: "  \n " }), "VALIDATION_FAILED");
     await expectCode(recordRemediationProgress(asActor(w.grantee), issue._id, { note: "x".repeat(2001) }), "VALIDATION_FAILED");
     assert.equal((await raw(issue._id)).remediationHistory.filter((e) => e.type === "progress").length, 0);
+  });
+
+  it("cannot append against a replacement grant after a stale pre-read", async () => {
+    const issue = await inProgressIssue(w);
+    const originalGrant = String((await raw(issue._id)).remediation.grantId);
+    await withInterleave(
+      async () => {
+        await withdrawRemediation(asActor(w.expert1), issue._id, { note: "Reassigning the work." });
+        await grantRemediation(asActor(w.expert1), issue._id, w.grantee.id);
+        await acceptRemediation(asActor(w.grantee), issue._id);
+      },
+      () => expectCode(recordRemediationProgress(asActor(w.grantee), issue._id, { note: "Stale update" }), "STATE_RACE"),
+    );
+    const stored = await raw(issue._id);
+    assert.notEqual(String(stored.remediation.grantId), originalGrant);
+    assert.equal(stored.remediationHistory.filter((entry) => entry.type === "progress").length, 0);
   });
 
   it("enforces 50 events per grant atomically, including concurrent writers", async () => {
