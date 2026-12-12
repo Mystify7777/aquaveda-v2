@@ -323,7 +323,7 @@ export async function recordRemediationProgress(actorContext, issueId, { note } 
   const issue = await loadIssue(issueId);
   const grant = requireCurrentGrantee(issue, actorContext);
 
-  if (issue.status !== "in_progress" || deriveResponsibilityState(grant) !== "accepted") {
+  if (issue.disposition?.type || issue.status !== "in_progress" || deriveResponsibilityState(grant) !== "accepted") {
     throw invalidState("progress can be recorded only by the accepted grantee while remediation is in progress");
   }
 
@@ -342,6 +342,7 @@ export async function recordRemediationProgress(actorContext, issueId, { note } 
     {
       _id: issueId,
       status: "in_progress",
+      disposition: { $exists: false },
       "remediation.grantId": grant.grantId,
       "remediation.actor": actorContext.id,
       "remediation.acceptedAt": { $ne: null },
