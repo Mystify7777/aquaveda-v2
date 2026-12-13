@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 :root {
+  /* System-first font stacks keep production and CI builds independent of Google Fonts availability. */
+  --font-space-grotesk: "Trebuchet MS", "Segoe UI", sans-serif;
+  --font-plex-sans: Inter, "Segoe UI", Arial, sans-serif;
+  --font-plex-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --radius: 0.625rem;
 
   --ink-950: #0b1520;
