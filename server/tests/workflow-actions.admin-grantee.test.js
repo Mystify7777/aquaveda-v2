@@ -164,7 +164,7 @@ describe("a grantee promoted to ADMIN mid-flight keeps working (ADR-0007 invaria
       "role confers revoke; the unchanged grant still confers release/start",
     );
     await listedThenPerformed(promoted, id, "remediation.start", () => changeStatus(promoted, id, "in_progress", { expectedFrom: "acknowledged" }));
-    assert.deepEqual(await actionsFor(promoted, id), ["remediation.revoke", "remediation.release", "remediation.resolve"]);
+    assert.deepEqual(await actionsFor(promoted, id), ["remediation.revoke", "remediation.release", "remediation.resolve", "remediation.progress"]);
     await listedThenPerformed(promoted, id, "remediation.resolve", () =>
       changeStatus(promoted, id, "resolved", { note: "Done after promotion.", expectedFrom: "in_progress" }),
     );
