@@ -239,7 +239,7 @@ describe("ADMIN as a remediation grantee (ADR-0007 section 2): role governs, the
   });
 
   it("in_progress: revoke, release, resolve", async () => {
-    assert.deepEqual(await view("in_progress"), ["remediation.revoke", "remediation.release", "remediation.resolve"]);
+    assert.deepEqual(await view("in_progress"), ["remediation.revoke", "remediation.release", "remediation.resolve", "remediation.progress"]);
   });
 
   it("resolved by that ADMIN: nothing (no grant operations, and ADMIN can never verify or fail)", async () => {
