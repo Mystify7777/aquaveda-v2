@@ -172,7 +172,10 @@ describe("public article discussion × auth boundary", () => {
       expect(screen.getAllByText(/Authentication is unavailable right now/)).not.toHaveLength(0);
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
-    expect(screen.getByText("Body text")).toBeInTheDocument();
+      expect(screen.getByText("Body text")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("session-failure (non-network auth error): 'problem with your session' with sign-in, no form", async () => {
