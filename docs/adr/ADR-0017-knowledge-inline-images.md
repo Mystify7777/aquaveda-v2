@@ -115,7 +115,8 @@ against Cloudinary's documentation and this repository. They are **open decision
    unapproved assets only (signed URLs for approved ones), or proxy for everything.
 2. **"Authenticated assets cannot use on-the-fly transformations" must be settled by evidence.** The proof script's informational check `I1` records
    whether a validly signed on-the-fly transformation is served. If it is, the ADR text should say that derivatives are generated eagerly **by design**
-   (predictable cost and a closed set of sizes), not that anything else is impossible.
+   (predictable cost and a closed set of sizes), not that anything else is impossible. Note that *eager generation* itself is evidenced only by the provider's
+   report in the **upload response** (`C1b`): a successful signed delivery request cannot prove it, because that request may generate the derivative on demand.
 3. **Readiness notes (not decisions).** (a) The reference syntax needs one pure parser used by the renderer (`src/lib/content/user-text.ts`, the
    existing Markdown-like subset) and by the backend (to derive the asset set for ownership and revision-snapshot validation); the repository's
    contract-boundary precedent (`src/lib/issues/discovery-contract.ts` re-exporting pure backend helpers) fits. (b) `KnowledgeRevision` (#307) is

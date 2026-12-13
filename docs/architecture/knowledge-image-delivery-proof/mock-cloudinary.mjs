@@ -22,7 +22,8 @@ const png = (s) => {
 
 /**
  * modes: enforce | leaky | nonfree | denial-500 | denial-network | denial-redirect | denial-400 | wrong-type | non-json-upload |
- *        tamper-accepted | svg-accepted | cleanup-fails | upload-500-but-created | signed-refused | signed-500
+ *        tamper-accepted | svg-accepted | cleanup-fails | upload-500-but-created | signed-refused | signed-500 |
+ *        eager-missing | eager-wrong-size | eager-reordered | eager-other-transformation
  */
 export async function startMock(mode = "enforce") {
   const assets = new Map(); // public_id -> { type, eager, width }
@@ -62,10 +63,18 @@ export async function startMock(mode = "enforce") {
       const isPng = file.subarray(1, 4).toString() === "PNG";
       if (p.allowed_formats && mode !== "svg-accepted" && !(isPng && p.allowed_formats.split(",").includes("png"))) return fail(400, "Image file format not allowed");
       const storedType = mode === "wrong-type" || mode === "non-json-upload" || tamperedType ? "upload" : p.type;
-      assets.set(p.public_id, { type: storedType, eager: p.eager, width: isPng ? file.readUInt32BE(16) : 8 });
+      const reportedSpelling =
+        mode === "eager-reordered" && p.eager ? p.eager.split(",").reverse().join(",") : mode === "eager-other-transformation" ? "c_fill,w_32" : p.eager; // a DIFFERENT derivative than requested
+      assets.set(p.public_id, { type: storedType, eager: p.eager, reported: reportedSpelling, width: isPng ? file.readUInt32BE(16) : 8 });
       if (mode === "upload-500-but-created") return fail(500, "internal error"); // created, but the client is told it failed
       if (mode === "non-json-upload") return send(res, 200, "OK", { "content-type": "text/plain" });
-      return json(res, 200, { public_id: p.public_id, version: 1700000000, type: storedType, format: isPng ? "png" : "svg", eager: p.eager ? [{ transformation: p.eager }] : [] });
+      // What Cloudinary reports for a synchronous eager derivative: the (normalized) transformation plus the generated size. The scripted
+      // misbehaviours: nothing reported, a derivative of the wrong size, or the same components in another order (a harmless normalization).
+      const eagerReport =
+        !p.eager || mode === "eager-missing"
+          ? []
+          : [{ transformation: reportedSpelling, width: mode === "eager-wrong-size" ? 64 : 32, height: 32, bytes: 123, format: "png" }];
+      return json(res, 200, { public_id: p.public_id, version: 1700000000, type: storedType, format: isPng ? "png" : "svg", eager: eagerReport });
     }
 
     const m = url.pathname.match(new RegExp(`^/${MOCK.cloud}/image/(\\w+)/(?:s--([^/]+)--/)?(?:([^/]+)/)?v(\\d+)/(.+)\\.(\\w+)$`));
@@ -73,7 +82,8 @@ export async function startMock(mode = "enforce") {
       const [, type, sig, trans, , id] = m;
       const a = assets.get(id);
       if (!a) return send(res, 404, "", { "x-cld-error": "Resource not found" });
-      const served = () => send(res, 200, png(trans ? (trans === a.eager ? 32 : 16) : a.width), { "content-type": "image/png" });
+      // The eager derivative exists under the spelling the provider REPORTED; any other spelling is an on-demand derivative (a different size here).
+      const served = () => send(res, 200, png(trans ? (trans === a.reported ? 32 : 16) : a.width), { "content-type": "image/png" });
       if (mode === "leaky") return served();
       const tail = `${trans ? `${trans}/` : ""}${id}.png`;
       const goodSigned = type === "authenticated" && sig === urlSig(tail);

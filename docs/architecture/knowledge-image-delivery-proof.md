@@ -9,7 +9,7 @@ application, adds a dependency or touches production code.
 | # | Condition | Checks in the script |
 | --- | --- | --- |
 | 1 | The Free account accepts signed uploads with `type=authenticated` | `C1` (and `C0` records the plan) |
-| 2 | Signed **eager derivatives** can be generated and delivered | `C1` (eager set), `C2b` (served, and really the transformed image) |
+| 2 | Signed **eager derivatives** can be generated and delivered | `C1b` (the **upload response** reports the requested derivative as generated: transformation, width, bytes; this is the only proof of *eager* generation) and `C2b` (it is then delivered under signature, and is really the transformed image) |
 | 3 | An anonymous request is denied for the original **and** every derived URL | `C3a` to `C3h` (unsigned, wrong signature, signature bound to the wrong path, `upload` and `private` type, unsigned on-the-fly) |
 | 4 | A correctly signed request succeeds | `C2a`, `C2b` |
 | 5 | None of this needs a paid add-on | `C0`, `C6` (gating calls succeeded on this plan; no plan-related error text) |
@@ -51,9 +51,10 @@ CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... node 
 | A request that must **succeed** (signed) fails with 5xx, 429, 408 or a network error | `INCONCLUSIVE` |
 | ... is refused with 401/403/404, or served with the wrong content | `FAIL` (run the SDK cross-check to rule out a signing bug) |
 | The upload is accepted but stored with a delivery type other than `authenticated` | `FAIL` (and the asset is deleted) |
+| The upload response does not report the requested eager derivative as generated (missing, wrong size, a different transformation, an error) | `FAIL` for `C1b`, even if the transformed URL is later served: a signed request for it could have generated it **on demand**, so delivery alone proves nothing about eagerness |
 | The upload is rejected only because our signature was refused | `INCONCLUSIVE` (a script/settings issue, not an entitlement result) |
 
-Denial probes run only **after** the asset was proven to exist by the signed probes; if that proof is missing the denial checks are skipped as `INCONCLUSIVE`.
+The derivative is delivered under exactly the transformation spelling the provider **reported** (Cloudinary normalizes component order), so `C2b` tests the eager derivative and not a differently-spelled on-demand one. Denial probes run only **after** the asset was proven to exist by the signed probes; if that proof is missing the denial checks are skipped as `INCONCLUSIVE`.
 
 ## Reading the verdict
 
@@ -87,9 +88,9 @@ proof script against each of them:
 node --test docs/architecture/knowledge-image-delivery-proof/selftest.mjs
 ```
 
-Scenarios (each also asserts that **no test asset is left behind** and that no credential or real signature appears in any output): an enforcing server
+Scenarios (20; each also asserts that **no test asset is left behind** and that no credential or real signature appears in any output): an enforcing server
 (`PASS`), a server that serves unsigned URLs, a non-Free plan, denial probes answered with 500 / a dropped connection / a redirect / 400 (all `INCONCLUSIVE`,
-never `PASS`), an upload stored under an unexpected type, a 200 with a non-JSON body, an upload that returns 500 but was created, an accepted tampered upload,
+never `PASS`), an upload stored under an unexpected type, a 200 with a non-JSON body, an upload that returns 500 but was created, an upload response that does not report the eager derivative / reports a wrong size / reports a different transformation (all `FAIL`), a harmless reordering of the reported components (`PASS`), an accepted tampered upload,
 an accepted SVG, a signed URL that is refused or errors, and a cleanup that fails (verdict can never be `PASS`).
 
 This validates the **script's logic only**. It says nothing about Cloudinary; only a run against the real account can.

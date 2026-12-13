@@ -164,6 +164,8 @@ function classifyRefusal(r) {
   if (r.status >= 200 && r.status < 300) return "FAIL";
   return "INCONCLUSIVE";
 }
+/** Order-insensitive comparison of the components of ONE transformation ("w_32,c_limit" equals "c_limit,w_32"): Cloudinary reports them normalized. */
+const normalizeTransformation = (t) => String(t ?? "").split(",").map((c) => c.trim()).filter(Boolean).sort().join(",");
 const transient = (r) => r.status === 0 || r.status === 429 || r.status === 408 || r.status >= 500;
 
 // ---------------------------------------------------------------- evidence
@@ -198,10 +200,20 @@ async function run() {
     { httpStatus: up.status, type: up.json?.type ?? null, format: up.json?.format ?? null, eagerCount: up.json?.eager?.length ?? 0, error: up.error, networkError: up.networkError ?? null });
   if (c1 !== "PASS") return; // nothing below is meaningful; cleanup still runs (finally)
 
+  // C1b: EAGER GENERATION is proven ONLY by the provider's own report in the UPLOAD response, read before any delivery request exists. A signed
+  // request for the transformed URL (C2b) cannot prove it: that request could make Cloudinary generate the derivative on demand.
+  const reported = Array.isArray(up.json?.eager) ? up.json.eager : [];
+  const entry = reported.find((e) => normalizeTransformation(e?.transformation) === normalizeTransformation(eager));
+  const generated = Boolean(entry) && entry.width === 32 && Number(entry.bytes) > 0 && !entry.error;
+  record("C1b", "the UPLOAD response reports the requested eager derivative as GENERATED (transformation, width 32, bytes > 0): proves eager generation, which a later delivery request alone cannot", generated ? "PASS" : "FAIL",
+    { requested: eager, reported: reported.map((e) => ({ transformation: e?.transformation ?? null, width: e?.width ?? null, height: e?.height ?? null, bytes: typeof e?.bytes === "number" ? e.bytes : null, error: e?.error ? String(e.error).slice(0, 80) : null })) });
+
   const version = up.json.version;
   const ext = up.json.format ?? "png";
+  // Deliver the derivative under EXACTLY the transformation string the provider reported, so C2b tests the eager derivative and not a differently-spelled on-demand one.
+  const derivedTransformation = entry?.transformation ?? eager;
   const orig = (o = {}) => deliveryUrl({ version, publicId, ext, ...o });
-  const derived = (o = {}) => deliveryUrl({ version, publicId, ext, transformation: eager, ...o });
+  const derived = (o = {}) => deliveryUrl({ version, publicId, ext, transformation: derivedTransformation, ...o });
 
   // C2: SIGNED access works (probed FIRST, so the asset provably exists before any denial is trusted)
   const mustServe = (r, width) => {
@@ -223,7 +235,7 @@ async function run() {
       ["C3b", "UNSIGNED derived is not served", derived()],
       ["C3c", "ORIGINAL with a WRONG signature is not served", orig({ signature: "AAAAAAAA" })],
       ["C3d", "DERIVED with a WRONG signature is not served", derived({ signature: "AAAAAAAA" })],
-      ["C3e", "derived signature does NOT unlock the original (signature is bound to the path)", orig({ signature: urlSignature(`${eager}/${publicId}.${ext}`) })],
+      ["C3e", "derived signature does NOT unlock the original (signature is bound to the path)", orig({ signature: urlSignature(`${derivedTransformation}/${publicId}.${ext}`) })],
       ["C3f", "the same asset is NOT reachable as a public `upload` URL", deliveryUrl({ type: "upload", version, publicId, ext })],
       ["C3g", "the same asset is NOT reachable as a `private` URL", deliveryUrl({ type: "private", version, publicId, ext })],
       ["C3h", "an UNSIGNED on-the-fly transformation is not served", deliveryUrl({ version, publicId, ext, transformation: "c_limit,w_16" })],
@@ -254,9 +266,9 @@ async function run() {
   record("C5", "an SVG is refused when allowed_formats=png,jpg,webp", classifyRefusal(svgUp), { httpStatus: svgUp.status, error: svgUp.error, networkError: svgUp.networkError ?? null });
 
   // C6: nothing in the run needed a paid add-on. Only calls that are SUPPOSED to succeed can reveal a missing entitlement.
-  const gating = evidence.filter((e) => ["C1", "C2a", "C2b"].includes(e.id));
+  const gating = evidence.filter((e) => ["C1", "C1b", "C2a", "C2b"].includes(e.id));
   const hints = evidence
-    .filter((e) => ["C0", "C1", "C2a", "C2b"].includes(e.id))
+    .filter((e) => ["C0", "C1", "C1b", "C2a", "C2b"].includes(e.id))
     .flatMap((e) => [e.detail?.error, e.detail?.cldError])
     .filter((m) => typeof m === "string" && ERROR_HINT.test(m));
   const c6 = hints.length > 0 || gating.some((e) => e.result === "FAIL") ? "FAIL" : gating.every((e) => e.result === "PASS") ? "PASS" : "INCONCLUSIVE";

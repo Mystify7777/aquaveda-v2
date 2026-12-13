@@ -44,7 +44,7 @@ const all = (ids, result) => Object.fromEntries(ids.map((id) => [id, result]));
 
 /** mode -> expected verdict, expected per-condition results, expected exit code. EVERY scenario also asserts that no test asset is left behind. */
 const SCENARIOS = {
-  enforce: { verdict: "PASS", code: 0, expect: { C0: "PASS", C1: "PASS", C2a: "PASS", C2b: "PASS", ...all(DENIAL_IDS, "PASS"), C4a: "PASS", C4b: "PASS", C4c: "PASS", C5: "PASS", C6: "PASS" } },
+  enforce: { verdict: "PASS", code: 0, expect: { C0: "PASS", C1: "PASS", C1b: "PASS", C2a: "PASS", C2b: "PASS", ...all(DENIAL_IDS, "PASS"), C4a: "PASS", C4b: "PASS", C4c: "PASS", C5: "PASS", C6: "PASS" } },
   leaky: { verdict: "FAIL", code: 1, expect: all(DENIAL_IDS, "FAIL") },
   nonfree: { verdict: "FAIL", code: 1, expect: { C0: "FAIL" } },
   // The review finding: a 500 / network error / redirect / 400 is NOT proof of protection.
@@ -59,6 +59,14 @@ const SCENARIOS = {
   "tamper-accepted": { verdict: "FAIL", code: 1, expect: { C4a: "FAIL" } },
   "svg-accepted": { verdict: "FAIL", code: 1, expect: { C5: "FAIL" } },
   "signed-refused": { verdict: "FAIL", code: 1, expect: { C2a: "FAIL", C2b: "FAIL", C3: "INCONCLUSIVE" } },
+  // The review finding: C2b alone cannot prove EAGER generation (a signed request may generate on demand), so the upload response must report it.
+  // In these modes the mock still SERVES the transformed image (C2b passes), which is exactly why C2b is not enough.
+  "eager-missing": { verdict: "FAIL", code: 1, expect: { C1: "PASS", C1b: "FAIL", C2b: "PASS", C6: "FAIL" } },
+  "eager-wrong-size": { verdict: "FAIL", code: 1, expect: { C1: "PASS", C1b: "FAIL", C2b: "PASS" } },
+  // The provider reported SOME derivative of the right size, but not the one that was requested: the requested one is not proven.
+  "eager-other-transformation": { verdict: "FAIL", code: 1, expect: { C1: "PASS", C1b: "FAIL" } },
+  // Cloudinary reports transformations normalized: the same components in another order is NOT a failure, and delivery then uses the REPORTED spelling.
+  "eager-reordered": { verdict: "PASS", code: 0, expect: { C1b: "PASS", C2b: "PASS", C3e: "PASS" } },
   "signed-500": { verdict: "INCONCLUSIVE", code: 1, expect: { C2a: "INCONCLUSIVE", C2b: "INCONCLUSIVE", C3: "INCONCLUSIVE" } },
 };
 
