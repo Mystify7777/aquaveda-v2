@@ -272,7 +272,7 @@ describe("IssueActionBar — failures", () => {
 
     await user.click(await screen.findByRole("button", { name: "Add progress update" }));
     const form = screen.getByRole("form", { name: "Add progress update" });
-    const note = screen.getByLabelText(/progress update/i);
+    const note = within(form).getByRole("textbox", { name: /progress update/i });
     await user.click(within(form).getByRole("button", { name: "Post update" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/required/i);
     expect(exec).not.toHaveBeenCalled();
