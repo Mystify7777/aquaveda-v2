@@ -283,6 +283,7 @@ describe("failure envelope `reason` allowlist", () => {
       "GRANT_NOT_ACCEPTED",
       "NOT_SUSPENDED",
       "NO_GRANT",
+      "PROGRESS_CAP_REACHED",
       "SELF_GRANT_NOT_PERMITTED",
       "SELF_TARGET_PROHIBITED",
       "SUSPENSION_ENDED",
