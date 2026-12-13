@@ -75,7 +75,7 @@ const anonymous = () => {
 async function renderArticle() {
   const ui = await KnowledgePage({ params: Promise.resolve({ knowledgeId: "k1" }) });
   render(<AuthProvider>{ui}</AuthProvider>);
-  await screen.findByRole("heading", { level: 1, name: "Drip irrigation" });
+  screen.getByRole("heading", { level: 1, name: "Drip irrigation" });
 }
 
 describe("public article discussion × auth boundary", () => {
