@@ -113,6 +113,7 @@ const WRITE_ROUTES = [
   "POST /api/v1/issues/:issueId/remediation/release",
   "POST /api/v1/issues/:issueId/remediation/withdraw",
   "POST /api/v1/issues/:issueId/remediation/revoke",
+  "POST /api/v1/issues/:issueId/remediation/progress",
   "POST /api/v1/comments/",
   "POST /api/v1/discussions/",
   "POST /api/v1/discussions/:discussionId/reports",
