@@ -56,7 +56,7 @@ const SCENARIOS = {
   "wrong-type": { verdict: "FAIL", code: 1, expect: { C1: "FAIL" } },
   "non-json-upload": { verdict: "FAIL", code: 1, expect: { C1: "FAIL" } },
   "upload-500-but-created": { verdict: "INCONCLUSIVE", code: 1, expect: { C1: "INCONCLUSIVE" } },
-  "tamper-accepted": { verdict: "FAIL", code: 1, expect: { C4a: "FAIL" } },
+  "tamper-accepted": { verdict: "FAIL", code: 1, expect: { C4a: "FAIL", C4b: "FAIL", C4c: "FAIL" } },
   "svg-accepted": { verdict: "FAIL", code: 1, expect: { C5: "FAIL" } },
   "signed-refused": { verdict: "FAIL", code: 1, expect: { C2a: "FAIL", C2b: "FAIL", C3: "INCONCLUSIVE" } },
   // The review finding: C2b alone cannot prove EAGER generation (a signed request may generate on demand), so the upload response must report it.
@@ -69,6 +69,17 @@ const SCENARIOS = {
   "eager-reordered": { verdict: "PASS", code: 0, expect: { C1b: "PASS", C2b: "PASS", C3e: "PASS" } },
   "signed-500": { verdict: "INCONCLUSIVE", code: 1, expect: { C2a: "INCONCLUSIVE", C2b: "INCONCLUSIVE", C3: "INCONCLUSIVE" } },
 };
+
+test("tampering probes include a valid timestamp and reach signature validation", async () => {
+  const r = await runProof("enforce");
+  for (const id of ["C4a", "C4b", "C4c"]) {
+    const item = r.report.evidence.find((e) => e.id === id);
+    assert.equal(item.result, "PASS", id);
+    assert.equal(item.detail.httpStatus, 401, id);
+    assert.match(item.detail.error ?? "", /signature/i, id);
+    assert.doesNotMatch(item.detail.error ?? "", /timestamp/i, id);
+  }
+});
 
 for (const [mode, s] of Object.entries(SCENARIOS)) {
   test(`${mode}: verdict ${s.verdict}, exit ${s.code}, nothing left behind`, async () => {
