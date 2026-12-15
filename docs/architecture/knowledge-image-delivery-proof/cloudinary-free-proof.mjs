@@ -157,7 +157,13 @@ function classifyDenial(r) {
   if (r.status >= 200 && r.status < 300) return "FAIL";
   return "INCONCLUSIVE"; // 5xx, 429, 408, 3xx, 400, network error/timeout: no evidence either way
 }
-/** A refused UPLOAD (tampered/forbidden): 400/401/403 = refused. 2xx = it was accepted = FAIL. Anything else proves nothing. */
+/** A tampered upload proves signature enforcement only when Cloudinary reaches signature validation and rejects the invalid signature. */
+function classifyTamper(r) {
+  if ((r.status === 401 || r.status === 403) && /signature/i.test(r.error ?? "")) return "PASS";
+  if (r.status >= 200 && r.status < 300) return "FAIL";
+  return "INCONCLUSIVE";
+}
+/** Other forbidden uploads (for example SVG) may be rejected by format validation. */
 const REFUSED = new Set([400, 401, 403]);
 function classifyRefusal(r) {
   if (REFUSED.has(r.status)) return "PASS";
@@ -189,7 +195,7 @@ async function run() {
   const ORIGINAL = makePng(64);
   const file = { data: ORIGINAL, name: "proof.png", contentType: "image/png" };
   const eager = "c_limit,w_32";
-  const signedUpload = { allowed_formats: "png,jpg,webp", eager, public_id: publicId, type: "authenticated" };
+  const signedUpload = { timestamp: Math.floor(Date.now() / 1000), allowed_formats: "png,jpg,webp", eager, public_id: publicId, type: "authenticated" };
   const up = await upload(signedUpload, file);
   let c1;
   if (up.status === 200 && up.json?.type === "authenticated") c1 = "PASS";
@@ -257,7 +263,7 @@ async function run() {
   ];
   for (const [id, condition, tamper] of tampers) {
     const r = await uploadTampered(signedUpload, tamper, file);
-    record(id, condition, classifyRefusal(r), { httpStatus: r.status, error: r.error, networkError: r.networkError ?? null });
+    record(id, condition, classifyTamper(r), { httpStatus: r.status, error: r.error, networkError: r.networkError ?? null });
   }
 
   // C5: the signed `allowed_formats` is enforced by Cloudinary
