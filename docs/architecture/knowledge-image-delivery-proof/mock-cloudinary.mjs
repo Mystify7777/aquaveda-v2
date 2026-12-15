@@ -58,7 +58,7 @@ export async function startMock(mode = "enforce") {
 
       // upload
       const tamperedType = p.type === "upload";
-      if (!validSig && !(mode === "tamper-accepted" && tamperedType)) return fail(401, "Invalid Signature");
+      if (!validSig && mode !== "tamper-accepted") return fail(401, "Invalid Signature");
       const file = Buffer.from(await fd.get("file").arrayBuffer());
       const isPng = file.subarray(1, 4).toString() === "PNG";
       if (p.allowed_formats && mode !== "svg-accepted" && !(isPng && p.allowed_formats.split(",").includes("png"))) return fail(400, "Image file format not allowed");
