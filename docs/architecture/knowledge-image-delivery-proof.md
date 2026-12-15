@@ -45,9 +45,10 @@ CLOUDINARY_CLOUD_NAME=... CLOUDINARY_API_KEY=... CLOUDINARY_API_SECRET=... node 
 | A request that must be **protected** returns 401, 403 or 404 | `PASS` (not served) |
 | ... returns any 2xx | `FAIL` (served) |
 | ... returns 5xx, 429, 408, 3xx, 400, or the request fails (network error, timeout) | `INCONCLUSIVE`: it proves nothing about protection |
-| A tampered or forbidden **upload** returns 400, 401 or 403 | `PASS` (refused) |
+| A **tampered upload** reaches signature validation and returns 401/403 with a signature error | `PASS` (the signed parameters were altered and the signature was rejected) |
 | ... returns any 2xx | `FAIL` (accepted) |
-| ... returns anything else | `INCONCLUSIVE` |
+| A tampered upload returns 400 for a missing timestamp or another pre-validation error | `INCONCLUSIVE` (the test did not reach signature validation) |
+| A tampered upload returns anything else | `INCONCLUSIVE` |
 | A request that must **succeed** (signed) fails with 5xx, 429, 408 or a network error | `INCONCLUSIVE` |
 | ... is refused with 401/403/404, or served with the wrong content | `FAIL` (run the SDK cross-check to rule out a signing bug) |
 | The upload is accepted but stored with a delivery type other than `authenticated` | `FAIL` (and the asset is deleted) |
@@ -88,7 +89,7 @@ proof script against each of them:
 node --test docs/architecture/knowledge-image-delivery-proof/selftest.mjs
 ```
 
-Scenarios (20; each also asserts that **no test asset is left behind** and that no credential or real signature appears in any output): an enforcing server
+Scenarios (21; each also asserts that **no test asset is left behind** and that no credential or real signature appears in any output): an enforcing server
 (`PASS`), a server that serves unsigned URLs, a non-Free plan, denial probes answered with 500 / a dropped connection / a redirect / 400 (all `INCONCLUSIVE`,
 never `PASS`), an upload stored under an unexpected type, a 200 with a non-JSON body, an upload that returns 500 but was created, an upload response that does not report the eager derivative / reports a wrong size / reports a different transformation (all `FAIL`), a harmless reordering of the reported components (`PASS`), an accepted tampered upload,
 an accepted SVG, a signed URL that is refused or errors, and a cleanup that fails (verdict can never be `PASS`).
