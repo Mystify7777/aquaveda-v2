@@ -34,7 +34,7 @@ export const NEXT_ACTION_COPY: Record<IssueNextAction, { label: string; descript
   },
 };
 
-export type ActivityKind = "status" | "responsibility";
+export type ActivityKind = "status" | "responsibility" | "dispute";
 
 const RESPONSIBILITY_TITLES: Record<Exclude<IssueActivityType, "report_submitted" | "status_changed">, string> = {
   responsibility_offered: "Responsibility offered",
@@ -52,6 +52,17 @@ const RESPONSIBILITY_TITLES: Record<Exclude<IssueActivityType, "report_submitted
  * instead of being dropped or guessed at.
  */
 export function describeActivity(entry: IssueActivityEntry): { kind: ActivityKind; title: string } {
+  if (entry.type === "resolution_disputed") {
+    return { kind: "dispute", title: "Resolution disputed" };
+  }
+  if (entry.type === "dispute_closed") {
+    const titles = {
+      dismissed: "Dispute dismissed",
+      upheld: "Dispute upheld",
+      closed_verified: "Dispute closed after verification",
+    };
+    return { kind: "dispute", title: entry.outcome ? titles[entry.outcome] : "Dispute closed" };
+  }
   if (entry.type === "report_submitted") return { kind: "status", title: "Issue reported" };
   if (entry.type === "status_changed") {
     const to = entry.toStatus ? ISSUE_STATUS_LABELS[entry.toStatus] : null;
