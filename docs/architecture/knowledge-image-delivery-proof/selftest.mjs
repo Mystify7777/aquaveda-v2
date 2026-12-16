@@ -46,7 +46,7 @@ const all = (ids, result) => Object.fromEntries(ids.map((id) => [id, result]));
 const SCENARIOS = {
   enforce: { verdict: "PASS", code: 0, expect: { C0: "PASS", C1: "PASS", C1b: "PASS", C2a: "PASS", C2b: "PASS", ...all(DENIAL_IDS, "PASS"), C4a: "PASS", C4b: "PASS", C4c: "PASS", C5: "PASS", C6: "PASS" } },
   leaky: { verdict: "FAIL", code: 1, expect: all(DENIAL_IDS, "FAIL") },
-  nonfree: { verdict: "FAIL", code: 1, expect: { C0: "FAIL" } },
+  nonfree: { verdict: "FAIL", code: 1, expect: { C0: "FAIL", C6: "FAIL" } },
   // The review finding: a 500 / network error / redirect / 400 is NOT proof of protection.
   "denial-500": { verdict: "INCONCLUSIVE", code: 1, expect: all(DENIAL_IDS, "INCONCLUSIVE") },
   "denial-network": { verdict: "INCONCLUSIVE", code: 1, expect: all(DENIAL_IDS, "INCONCLUSIVE") },
