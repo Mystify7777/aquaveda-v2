@@ -51,7 +51,7 @@ describe("GET /:id/workflow carries the viewer's actions", () => {
     assert.deepEqual(await actionsOf(issue._id, w.admin), ["remediation.revoke"]);
     assert.deepEqual(await actionsOf(issue._id, w.grantee), ["remediation.accept", "remediation.decline"]);
     assert.deepEqual(await actionsOf(issue._id, w.reporter), []);
-    assert.deepEqual(await actionsOf(issue._id, w.other), ["resolution.dispute.raise"]);
+    assert.deepEqual(await actionsOf(issue._id, w.other), []);
   });
 
   it("an accepted grantee gets release/start, then release/resolve once in progress", async () => {
@@ -65,7 +65,7 @@ describe("GET /:id/workflow carries the viewer's actions", () => {
     const issue = await resolvedIssue(w);
     assert.deepEqual(await actionsOf(issue._id, w.expert1), ["resolution.verify", "resolution.fail", "resolution.dispute.raise"]);
     assert.deepEqual(await actionsOf(issue._id, w.grantee), []);
-    assert.deepEqual(await actionsOf(issue._id, w.other), []);
+    assert.deepEqual(await actionsOf(issue._id, w.other), ["resolution.dispute.raise"]);
   });
 
   it("anonymous callers still get 401 (no actions without an actor)", async () => {
