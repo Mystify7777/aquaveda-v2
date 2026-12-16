@@ -146,7 +146,12 @@ const disputeHistoryEntrySchema = new Schema(
       required: true,
     },
     disputeId: { type: Schema.Types.ObjectId, required: true },
-    resolutionRef: { type: Number, required: true, min: 0 },
+    resolutionRef: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: { validator: Number.isInteger, message: "resolutionRef must be an integer" },
+    },
     actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
     timestamp: { type: Date, required: true },
     note: { type: String, maxlength: NOTE_MAX_LENGTH },
