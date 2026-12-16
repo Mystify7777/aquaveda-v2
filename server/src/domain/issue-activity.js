@@ -121,6 +121,21 @@ export function projectPublicActivityLog(issue, actorsById) {
     });
   });
 
+  (issue.disputeHistory ?? []).forEach((event, index) => {
+    if (event.type !== "raised" && !CLOSING_DISPUTE_TYPES.has(event.type)) return;
+    entries.push({
+      sort: [event.timestamp, 2, index],
+      entry: {
+        id: `d:${index}`,
+        type: event.type === "raised" ? "resolution_disputed" : "dispute_closed",
+        timestamp: event.timestamp,
+        actor: null,
+        note: null,
+        ...(event.type === "raised" ? {} : { outcome: event.type }),
+      },
+    });
+  });
+
   return entries
     .sort((a, b) => a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1] || a.sort[2] - b.sort[2])
     .map((x) => x.entry);
