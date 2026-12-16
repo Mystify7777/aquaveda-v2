@@ -66,8 +66,8 @@ const OPS = {
   "resolution.dispute.dismiss": async (a, id) => {
     const issue = await Issue.findById(id).lean();
     const resolution = currentResolution(issue);
-    const dispute = openDisputesForResolution(issue, resolution.resolutionRef)[0];
-    return dismissResolutionDispute(a, id, String(dispute.disputeId), { note: "reviewed" });
+    const dispute = resolution ? openDisputesForResolution(issue, resolution.resolutionRef)[0] : null;
+    return dismissResolutionDispute(a, id, String(dispute?.disputeId ?? "000000000000000000000000"), { note: "reviewed" });
   },
 };
 
