@@ -12,6 +12,8 @@
  * (`waitingSince`) and given no meaning (ADR-0008 §6, D-6).
  */
 
+import { currentResolution, openDisputesForResolution } from "./issue-dispute.js";
+
 /** Stable codes; presentation copy belongs to the UI. */
 export const NEXT_ACTIONS = Object.freeze([
   "awaiting_acknowledgement",
@@ -75,17 +77,14 @@ export function deriveWaitingSince(issue) {
 }
 
 /**
- * Whether a dispute of the current resolution is open.
- *
- * CURRENT IMPLEMENTATION LIMITATION: dispute storage does not exist yet
- * (ADR-0008 slices 6-7 add `disputeHistory`), so this is `false` for every
- * Issue today. That is NOT a claim that disputes cannot exist, and a consumer
- * must not read `false` as "no dispute is possible". It is a function, not a
- * literal in the DTO, so the dispute slice replaces one derivation and the
- * contract field is already in place.
+ * Whether at least one dispute of the current resolution cycle is open.
+ * Historical disputes from earlier cycles do not affect the current boolean.
  */
-export function deriveResolutionDisputed() {
-  return false;
+export function deriveResolutionDisputed(issue) {
+  const resolution = currentResolution(issue);
+  return resolution
+    ? openDisputesForResolution(issue, resolution.resolutionRef).length > 0
+    : false;
 }
 
 /** The three contract fields delivered with the Issue detail read. */
