@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import KnowledgePage from "@/app/learn/[knowledgeId]/page";
@@ -75,7 +75,7 @@ const anonymous = () => {
 async function renderArticle() {
   const ui = await KnowledgePage({ params: Promise.resolve({ knowledgeId: "k1" }) });
   render(<AuthProvider>{ui}</AuthProvider>);
-  await screen.findByRole("heading", { level: 1, name: "Drip irrigation" });
+  screen.getByRole("heading", { level: 1, name: "Drip irrigation" });
 }
 
 describe("public article discussion × auth boundary", () => {
@@ -94,7 +94,7 @@ describe("public article discussion × auth boundary", () => {
     expect(await screen.findAllByText("Sign in to continue with this contribution.")).not.toHaveLength(0);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/auth/login");
     expect(screen.getAllByRole("link", { name: "Register" })[0]).toHaveAttribute("href", "/auth/register");
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
 
@@ -103,7 +103,7 @@ describe("public article discussion × auth boundary", () => {
     await renderArticle();
     expect(screen.getByText("Body text")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Checking authentication").length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
   });
 
   it("authenticated: posts a top-level WIKI comment, shows success, and refreshes the thread", async () => {
@@ -145,7 +145,7 @@ describe("public article discussion × auth boundary", () => {
     anonymous();
     await renderArticle();
     await user.click(await screen.findByRole("button", { name: "Reply to Ravi" }));
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBeGreaterThanOrEqual(2);
   });
 
@@ -163,13 +163,19 @@ describe("public article discussion × auth boundary", () => {
   });
 
   it("auth service unreachable: bounded bootstrap retries before the unavailable fallback", async () => {
-    mockGetCurrentUser.mockRejectedValue(new ApiError("Failed to fetch", "network"));
-    await renderArticle();
-    await waitFor(() => expect(mockGetCurrentUser).toHaveBeenCalledTimes(3), { timeout: 5000 });
-    expect(await screen.findAllByText(/Authentication is unavailable right now/)).not.toHaveLength(0);
-    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
-    expect(screen.getByText("Body text")).toBeInTheDocument();
+    vi.useFakeTimers();
+    try {
+      mockGetCurrentUser.mockRejectedValue(new ApiError("Failed to fetch", "network"));
+      await renderArticle();
+      await act(async () => { await vi.advanceTimersByTimeAsync(75_000); });
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(9);
+      expect(screen.getAllByText(/Authentication is unavailable right now/)).not.toHaveLength(0);
+      expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.getByText("Body text")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("session-failure (non-network auth error): 'problem with your session' with sign-in, no form", async () => {
@@ -177,7 +183,7 @@ describe("public article discussion × auth boundary", () => {
     await renderArticle();
     expect(await screen.findAllByText(/problem with your session/i)).not.toHaveLength(0);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/auth/login");
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
 });
