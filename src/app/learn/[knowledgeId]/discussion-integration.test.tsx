@@ -94,7 +94,7 @@ describe("public article discussion × auth boundary", () => {
     expect(await screen.findAllByText("Sign in to continue with this contribution.")).not.toHaveLength(0);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/auth/login");
     expect(screen.getAllByRole("link", { name: "Register" })[0]).toHaveAttribute("href", "/auth/register");
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
 
@@ -103,7 +103,7 @@ describe("public article discussion × auth boundary", () => {
     await renderArticle();
     expect(screen.getByText("Body text")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Checking authentication").length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
   });
 
   it("authenticated: posts a top-level WIKI comment, shows success, and refreshes the thread", async () => {
@@ -145,7 +145,7 @@ describe("public article discussion × auth boundary", () => {
     anonymous();
     await renderArticle();
     await user.click(await screen.findByRole("button", { name: "Reply to Ravi" }));
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBeGreaterThanOrEqual(2);
   });
 
@@ -167,8 +167,8 @@ describe("public article discussion × auth boundary", () => {
     await renderArticle();
     await waitFor(() => expect(mockGetCurrentUser).toHaveBeenCalledTimes(3), { timeout: 5000 });
     expect(await screen.findAllByText(/Authentication is unavailable right now/)).not.toHaveLength(0);
-    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(screen.getByText("Body text")).toBeInTheDocument();
   });
 
@@ -177,7 +177,7 @@ describe("public article discussion × auth boundary", () => {
     await renderArticle();
     expect(await screen.findAllByText(/problem with your session/i)).not.toHaveLength(0);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/auth/login");
-    expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Comment")).not.toBeInTheDocument();
     expect(mockCreateComment).not.toHaveBeenCalled();
   });
 });
