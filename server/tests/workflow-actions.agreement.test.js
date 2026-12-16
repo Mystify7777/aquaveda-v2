@@ -5,7 +5,7 @@ import { Issue } from "../src/models/Issue.js";
 import { User } from "../src/models/User.js";
 import { WORKFLOW_ACTIONS, evaluateWorkflowActions } from "../src/domain/workflow-actions.js";
 import { changeStatus, createIssue, disposeIssue, dismissResolutionDispute, getIssueWorkflowView, raiseResolutionDispute } from "../src/services/issue.service.js";
-import { currentResolution, openDisputesForResolution } from "../src/domain/issue-dispute.js";
+import { canRaiseDispute, currentResolution, openDisputesForResolution } from "../src/domain/issue-dispute.js";
 import {
   acceptRemediation,
   declineRemediation,
@@ -214,12 +214,16 @@ for (const [name, build] of Object.entries(SCENARIOS)) {
 }
 
 describe("agreement: privacy of the list", () => {
-  it("an ordinary USER who is not the grantee has NO actions in any state, so a pending grant is invisible to them", async () => {
+  it("ordinary USERs receive only dispute-raise capability when eligible, never unrelated workflow authority", async () => {
     for (const [name, build] of Object.entries(SCENARIOS)) {
       const base = await build();
       for (const cls of ["reporter", "other"]) {
-        const { actions } = await getIssueWorkflowView(asActor(base.w[cls]), base.id);
-        const expected = name === "open" && cls === "reporter" ? ["disposition.withdraw"] : [];
+        const actor = asActor(base.w[cls]);
+        const { actions } = await getIssueWorkflowView(actor, base.id);
+        const doc = await Issue.findById(base.id).lean();
+        const expected = [];
+        if (name === "open" && cls === "reporter") expected.push("disposition.withdraw");
+        if (canRaiseDispute(doc, actor)) expected.push("resolution.dispute.raise");
         assert.deepEqual(actions, expected, `${name} / ${cls}`);
       }
     }
