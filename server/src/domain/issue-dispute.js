@@ -26,17 +26,19 @@ const idOf = (value) => (value == null ? null : String(value._id ?? value));
  * in_progress -> resolved statusHistory entry. A malformed or stale history
  * cannot silently invent a resolver or resolution reference.
  */
+export function resolverAtResolutionRef(issue, resolutionRef) {
+  if (!Number.isInteger(resolutionRef) || resolutionRef < 0) return null;
+  const entry = issue?.statusHistory?.[resolutionRef];
+  if (!entry || entry.fromStatus !== "in_progress" || entry.toStatus !== "resolved") return null;
+  return idOf(entry.actor);
+}
+
 export function currentResolution(issue) {
   if (!issue || issue.status !== "resolved") return null;
   const history = Array.isArray(issue.statusHistory) ? issue.statusHistory : [];
   const resolutionRef = history.length - 1;
-  const entry = history[resolutionRef];
-  if (!entry || entry.fromStatus !== "in_progress" || entry.toStatus !== "resolved") {
-    return null;
-  }
-  const resolverId = idOf(entry.actor);
-  if (!resolverId) return null;
-  return { resolutionRef, resolverId };
+  const resolverId = resolverAtResolutionRef(issue, resolutionRef);
+  return resolverId ? { resolutionRef, resolverId } : null;
 }
 
 /**
@@ -84,4 +86,66 @@ export function canDismissDispute(issue, actor) {
   if (!resolution || !actor?.id || idOf(actor.id) === resolution.resolverId) return false;
   if (actor.role !== "EXPERT" && actor.role !== "ADMIN") return false;
   return openDisputesForResolution(issue, resolution.resolutionRef).length > 0;
+}
+
+
+function lookupActor(actorsById, id) {
+  const key = idOf(id);
+  if (!key) return null;
+  const found = actorsById instanceof Map ? actorsById.get(key) : actorsById?.[key];
+  return found ? { _id: key, name: found.name ?? null, role: found.role ?? null } : null;
+}
+
+/**
+ * Viewer-specific, allowlisted dispute projection. The resolver receives the
+ * reason and dismissal note but never the disputant identity, even if their
+ * current role is EXPERT/ADMIN. Current EXPERT/ADMIN viewers otherwise see all
+ * disputes; disputants see only their own. No disputeId or raw event is emitted.
+ */
+export function visibleDisputes(issue, viewer, actorsById) {
+  const history = Array.isArray(issue?.disputeHistory) ? issue.disputeHistory : [];
+  const records = new Map();
+
+  for (const event of history) {
+    const disputeId = idOf(event?.disputeId);
+    if (!disputeId) continue;
+    if (event.type === "raised") {
+      records.set(disputeId, {
+        resolutionRef: event.resolutionRef,
+        raisedAt: event.timestamp,
+        raisedById: idOf(event.actor),
+        reason: event.note,
+        outcome: null,
+        closedAt: null,
+        dismissalNote: undefined,
+      });
+    } else if (CLOSING_TYPES.has(event.type)) {
+      const record = records.get(disputeId);
+      if (!record) continue;
+      record.outcome = event.type;
+      record.closedAt = event.timestamp;
+      record.dismissalNote = event.type === "dismissed" ? event.note : undefined;
+    }
+  }
+
+  if (!viewer?.id) return [];
+  const viewerId = idOf(viewer.id);
+  const roleViewer = viewer.role === "EXPERT" || viewer.role === "ADMIN";
+
+  return [...records.values()].filter((record) => {
+    const isOwn = record.raisedById === viewerId;
+    const isResolver = resolverAtResolutionRef(issue, record.resolutionRef) === viewerId;
+    return roleViewer || isOwn || isResolver;
+  }).map((record) => {
+    const isResolver = resolverAtResolutionRef(issue, record.resolutionRef) === viewerId;
+    return {
+      resolutionRef: record.resolutionRef,
+      raisedAt: record.raisedAt,
+      reason: record.reason,
+      outcome: record.outcome,
+      closedAt: record.closedAt,
+      ...(record.dismissalNote !== undefined ? { dismissalNote: record.dismissalNote } : {}),
+      ...(roleViewer && !isResolver ? { raisedBy: lookupActor(actorsById, record.raisedById) } : {}),
+    };
+  });
 }
