@@ -3,6 +3,11 @@ import mongoose from "mongoose";
 import { isGrantee } from "../domain/remediation.js";
 import { canAssignDisposition, ISSUE_DISPOSITIONS } from "../domain/issue-disposition.js";
 import { resolverOf } from "../domain/issue-lifecycle.js";
+import {
+  DISPUTE_LIMITS,
+  currentResolution,
+  openDisputesForResolution,
+} from "../domain/issue-dispute.js";
 import { Issue } from "../models/Issue.js";
 // Imported for its model-registration side effect only — not called
 // directly by this file. Mongoose's .populate("reportedBy", ...) below
@@ -341,21 +346,42 @@ export async function changeStatus(actorContext, issueId, targetStatus, { note, 
     filter["remediation.acceptedAt"] = { $ne: null };
   }
 
+  const closesDisputes = expectedStatus === "resolved" &&
+    (targetStatus === "verified" || targetStatus === "in_progress");
+  const resolution = closesDisputes ? currentResolution(issue) : null;
+  if (closesDisputes && !resolution) {
+    throw invalidState("expected the current resolution history entry before verification");
+  }
+  if (closesDisputes) pinDisputeHistoryLength(filter, issue);
+
   const now = new Date();
-  const updated = await Issue.findOneAndUpdate(
-    filter,
-    {
-      $set: { status: targetStatus },
-      $push: {
-        statusHistory: {
-          fromStatus: expectedStatus,
-          toStatus: targetStatus,
-          actor: actorContext.id,
-          timestamp: now,
-          ...(parsedNote.value !== undefined ? { note: parsedNote.value } : {}),
-        },
+  const closingType = targetStatus === "verified" ? "closed_verified" : "upheld";
+  const closures = closesDisputes
+    ? openDisputesForResolution(issue, resolution.resolutionRef).map((dispute) => ({
+        type: closingType,
+        disputeId: dispute.disputeId,
+        resolutionRef: resolution.resolutionRef,
+        actor: actorContext.id,
+        timestamp: now,
+      }))
+    : [];
+  const update = {
+    $set: { status: targetStatus },
+    $push: {
+      statusHistory: {
+        fromStatus: expectedStatus,
+        toStatus: targetStatus,
+        actor: actorContext.id,
+        timestamp: now,
+        ...(parsedNote.value !== undefined ? { note: parsedNote.value } : {}),
       },
     },
+  };
+  if (closures.length > 0) update.$push.disputeHistory = { $each: closures };
+
+  const updated = await Issue.findOneAndUpdate(
+    filter,
+    update,
     { new: true, runValidators: true },
   );
 
@@ -377,6 +403,168 @@ export async function changeStatus(actorContext, issueId, targetStatus, { note, 
     `Issue ${issueId} changed before this transition could be applied`,
     { expectedStatus, targetStatus },
   );
+}
+
+/**
+ * Pins the append-only dispute history, treating an absent legacy field as
+ * length zero. MongoDB's $size predicate alone does not match a missing field.
+ */
+function pinDisputeHistoryLength(filter, issue) {
+  const length = Array.isArray(issue.disputeHistory) ? issue.disputeHistory.length : 0;
+  if (length === 0) {
+    filter.$and = [
+      ...(filter.$and ?? []),
+      {
+        $or: [
+          { disputeHistory: { $exists: false } },
+          { disputeHistory: { $size: 0 } },
+        ],
+      },
+    ];
+  } else {
+    filter.disputeHistory = { $size: length };
+  }
+}
+
+async function loadIssueForDisputeMutation(issueId) {
+  let issue;
+  try {
+    issue = await Issue.findById(issueId);
+  } catch (err) {
+    throw wrapMongooseValidationError(err);
+  }
+  if (!issue) throw notFound(`Issue ${issueId} not found`);
+  if (issue.disposition?.type) throw invalidState("A disposed Issue has no dispute operations");
+  return issue;
+}
+
+/**
+ * Raises a dispute against the current resolved cycle. The conditional write
+ * pins both append-only histories so a concurrent transition or dispute
+ * mutation invalidates this pre-read rather than attaching stale facts.
+ */
+export async function raiseResolutionDispute(actorContext, issueId, { note } = {}) {
+  requireActor(actorContext);
+  const issue = await loadIssueForDisputeMutation(issueId);
+  if (issue.status !== "resolved") {
+    throw invalidState("A resolution can only be disputed while the Issue is resolved");
+  }
+
+  const resolution = currentResolution(issue);
+  if (!resolution) throw invalidState("The current resolution history entry is unavailable");
+  if (resolution.resolverId === String(actorContext.id)) {
+    throw forbidden("the resolver cannot dispute their own resolution", {
+      reason: "DISPUTE_RESOLVER_CANNOT_RAISE",
+    });
+  }
+
+  const parsedNote = parseNote(note, { required: true });
+  if (!parsedNote.ok) throw validationFailed(parsedNote.problem, { field: "note" });
+
+  const history = issue.disputeHistory ?? [];
+  const raisedCount = history.filter((event) => event.type === "raised").length;
+  const open = openDisputesForResolution(issue, resolution.resolutionRef);
+  if (open.some((event) => String(event.actor) === String(actorContext.id))) {
+    throw invalidState("This user already has an open dispute for this resolution", {
+      reason: "DISPUTE_ALREADY_OPEN",
+    });
+  }
+  if (
+    raisedCount >= DISPUTE_LIMITS.MAX_RAISED_PER_ISSUE ||
+    open.length >= DISPUTE_LIMITS.MAX_OPEN_PER_CYCLE
+  ) {
+    throw invalidState("The dispute limit has been reached", { reason: "DISPUTE_CAP_REACHED" });
+  }
+
+  const now = new Date();
+  const disputeId = new mongoose.Types.ObjectId();
+  const filter = {
+    _id: issueId,
+    status: "resolved",
+    statusHistory: { $size: issue.statusHistory.length },
+  };
+  pinDisputeHistoryLength(filter, issue);
+
+  const updated = await Issue.findOneAndUpdate(
+    filter,
+    {
+      $push: {
+        disputeHistory: {
+          type: "raised",
+          disputeId,
+          resolutionRef: resolution.resolutionRef,
+          actor: actorContext.id,
+          timestamp: now,
+          note: parsedNote.value,
+        },
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (updated) return updated;
+
+  const stillExists = await Issue.exists({ _id: issueId });
+  if (!stillExists) throw notFound(`Issue ${issueId} was deleted before the dispute could be raised`);
+  throw stateRace("Issue changed before this dispute could be raised");
+}
+
+/**
+ * Dismisses one open dispute. The basis is derived from the actor's current
+ * role: EXPERT => merit, ADMIN => abuse. The resolver of that resolution
+ * cycle is excluded regardless of their current role.
+ */
+export async function dismissResolutionDispute(actorContext, issueId, disputeId, { note } = {}) {
+  requireActor(actorContext);
+  if (actorContext.role !== "EXPERT" && actorContext.role !== "ADMIN") {
+    throw forbidden("only an EXPERT or ADMIN may dismiss a resolution dispute");
+  }
+
+  const issue = await loadIssueForDisputeMutation(issueId);
+  if (issue.status !== "resolved") {
+    throw invalidState("Disputes can only be dismissed while the Issue is resolved");
+  }
+  const resolution = currentResolution(issue);
+  if (!resolution) throw invalidState("The current resolution history entry is unavailable");
+  if (resolution.resolverId === String(actorContext.id)) {
+    throw forbidden("the resolver cannot dismiss a dispute against their own resolution");
+  }
+
+  const dispute = openDisputesForResolution(issue, resolution.resolutionRef)
+    .find((event) => String(event.disputeId) === String(disputeId));
+  if (!dispute) throw invalidState("The dispute is not open for the current resolution");
+
+  const parsedNote = parseNote(note, { required: true });
+  if (!parsedNote.ok) throw validationFailed(parsedNote.problem, { field: "note" });
+
+  const filter = {
+    _id: issueId,
+    status: "resolved",
+    statusHistory: { $size: issue.statusHistory.length },
+  };
+  pinDisputeHistoryLength(filter, issue);
+  const now = new Date();
+  const updated = await Issue.findOneAndUpdate(
+    filter,
+    {
+      $push: {
+        disputeHistory: {
+          type: "dismissed",
+          disputeId: dispute.disputeId,
+          resolutionRef: resolution.resolutionRef,
+          actor: actorContext.id,
+          timestamp: now,
+          note: parsedNote.value,
+          basis: actorContext.role === "EXPERT" ? "merit" : "abuse",
+        },
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (updated) return updated;
+
+  const stillExists = await Issue.exists({ _id: issueId });
+  if (!stillExists) throw notFound(`Issue ${issueId} was deleted before the dispute could be dismissed`);
+  throw stateRace("Issue changed before this dispute could be dismissed");
 }
 
 /**
