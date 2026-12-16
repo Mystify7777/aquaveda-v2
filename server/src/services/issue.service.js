@@ -7,6 +7,7 @@ import {
   assessDismissDispute,
   assessRaiseDispute,
   currentResolution,
+  openDisputesForResolution,
 } from "../domain/issue-dispute.js";
 import { Issue } from "../models/Issue.js";
 // Imported for its model-registration side effect only — not called
