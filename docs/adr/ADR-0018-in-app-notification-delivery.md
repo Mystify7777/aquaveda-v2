@@ -26,7 +26,7 @@ The repository has a relevant reliability precedent: ADR-0014 uses a same-docume
 - Client-supplied recipient IDs.
 - Replacing canonical Issue, Discussion, Knowledge, Project, or governance histories.
 - Email, push, SMS, or third-party delivery providers in the first release.
-- Inventing retention periods or legal-retention rules.
+- Retention beyond the approved inbox lifecycle: read notifications expire 3 days after `readAt`; unread notifications expire no later than 30 days after `createdAt`.
 
 ## Proposed decision
 
@@ -83,7 +83,7 @@ Notification
 - Inbox index: `(recipientId, readAt, createdAt DESC, _id DESC)`.
 - No copied resource title/body or free-form message. The UI resolves a safe label from the event type and canonical resource reference.
 - No separate `acknowledgedAt` in the MVP. `readAt` means the recipient has opened or explicitly marked the notification as read; opening the linked resource and marking read are separate client actions.
-- Notifications are not domain history and can be deleted under a future explicit retention policy. Retention duration remains undecided and must not be guessed in code.
+- Notifications are delivery/read-state projections, not domain history. Delete a read notification 3 days after `readAt`. Delete an unread notification at 30 days after `createdAt`; unread state does not extend retention. Cleanup must be bounded, indexed, idempotent and safe across instances.
 
 This adds a new collection and therefore requires explicit approval before implementation.
 
@@ -124,17 +124,16 @@ POST  /api/v1/notifications/read-all
 
 ### 6. Preferences and account state
 
-The product must decide whether in-app notifications are enabled by default and whether users can opt out by category. The proposed default is in-app delivery enabled for the initial MVP, with no external-channel consent implied. Preference storage and UI should not be added until the product decision is accepted.
+In-app notifications are enabled by default. Users may opt out by category; category preferences affect only notification delivery, not the underlying domain event or access to its canonical resource. The initial categories map to the enabled event families (remediation, Discussions, and Knowledge); adding a new event family requires an explicit category assignment. Preference defaults are opt-in for every supported category. No external-channel consent is implied.
 
 Account-state handling must be explicit:
 - MUTED accounts remain read-capable under ADR-0010; notification access should follow that read-capability boundary.
 - HARD_SUSPENDED, DELETION_PENDING, and PERMANENTLY_DELETED accounts cannot use the normal authenticated application surface. The notification API must not become an alternate access path.
-- Whether events are queued, suppressed, or retained for later visibility during those states remains an explicit decision; do not infer it from the account-state middleware.
+- Suppress notifications for suspended accounts: do not create recipient notifications or retain them for later delivery while the recipient is suspended. Events remain authoritative in their source domain; suppression does not alter domain history. A later event after reinstatement may notify normally. MUTED remains distinct from suspension and follows its existing read-capability boundary.
 
 ### 7. Retention, rate limiting, and abuse controls
 
-No retention duration is selected in this proposal. Before implementation, decide:
-- Notification retention and cleanup cadence.
+Retention is decided: read notifications expire 3 days after being marked read; unread notifications expire at 30 days from creation, whichever rule applies. Cleanup cadence and implementation details must be bounded and observable. Before implementation, decide:
 - Per-event deduplication behavior and whether repeated events can be grouped.
 - Per-recipient and per-source rate limits.
 - Whether a burst is collapsed into a summary or rejected.
@@ -159,13 +158,12 @@ The MVP must not fan out to all users. The event catalogue is the primary spam b
 
 ## Decisions still requiring product/architecture approval
 
-1. Approve the event catalogue and recipient matrix above.
-2. Approve a new Notification collection and its indexes.
-3. Select notification preference defaults and per-category opt-out behavior.
-4. Decide retention duration and cleanup policy.
-5. Decide queue/suppression behavior for suspended and deletion-pending accounts.
-6. Validate the worker trigger and poison-event operator visibility.
-7. Define how source deletion drains or disposes of pending outbox intents.
-8. Decide whether the MVP includes any Project or account-governance event types.
+1. Approve the event catalogue and recipient/visibility matrix.
+2. Approve the Notification collection and indexes.
+3. Validate the worker trigger, claim mechanism, poison-event operator visibility, and bounded cleanup cadence.
+4. Define how source deletion drains or disposes of pending outbox intents.
+5. Decide whether the MVP includes any Project or account-governance event types.
 
-Until these are accepted, implementation should not add schema, API, worker, or UI behavior based on these proposals.
+Product decisions now locked for this proposal: in-app only; enabled by default with category-level opt-outs; read notifications retained for 3 days after read; unread notifications retained for at most 30 days after creation; notifications suppressed for suspended accounts rather than queued for later delivery.
+
+Until the remaining architecture decisions are accepted, implementation should not add schema, API, worker, or UI behavior based on this proposal.
