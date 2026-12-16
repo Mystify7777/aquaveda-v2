@@ -4,8 +4,8 @@
  * PURE: no I/O. Inputs are plain Issue objects (e.g. `doc.toObject()`) plus an
  * `actorsById` lookup (Map or plain object of id -> { name, role }) supplied
  * by the caller, because this module cannot read the database. Every
- * function returns NEW plain objects; raw `remediationHistory` / `remediation`
- * are never returned as-is.
+ * function returns NEW plain objects; raw `remediationHistory`, `remediation`,
+ * and `disputeHistory` are never returned as-is.
  *
  * Two independent access rules govern workflow data (ADR-0007 §7):
  *   - role-based: the viewer's CURRENT role is EXPERT or ADMIN;
