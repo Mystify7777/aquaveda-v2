@@ -100,7 +100,7 @@ function lookupActor(actorsById, id) {
  * Viewer-specific, allowlisted dispute projection. The resolver receives the
  * reason and dismissal note but never the disputant identity, even if their
  * current role is EXPERT/ADMIN. Current EXPERT/ADMIN viewers otherwise see all
- * disputes; disputants see only their own. No disputeId or raw event is emitted.
+ * disputes; disputants see only their own. A dismissal reference and raiser\n * profile are included only for non-resolver EXPERT/ADMIN reviewers; raw\n * history events are never returned.
  */
 export function visibleDisputes(issue, viewer, actorsById) {
   const history = Array.isArray(issue?.disputeHistory) ? issue.disputeHistory : [];
