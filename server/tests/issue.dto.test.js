@@ -286,6 +286,9 @@ describe("failure envelope `reason` allowlist", () => {
       "SELF_GRANT_NOT_PERMITTED",
       "SELF_TARGET_PROHIBITED",
       "SUSPENSION_ENDED",
+      "DISPUTE_RESOLVER_CANNOT_RAISE",
+      "DISPUTE_ALREADY_OPEN",
+      "DISPUTE_CAP_REACHED",
     ]);
     assert.ok(Object.isFrozen(CLIENT_SAFE_REASONS));
     assert.throws(() => CLIENT_SAFE_REASONS.push("INJECTED"), TypeError);
