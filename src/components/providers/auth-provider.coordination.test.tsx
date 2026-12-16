@@ -213,10 +213,11 @@ describe("a failed recovery leaves nothing stuck: manual retry sends a NEW refre
         return <p data-testid="s-a">{v.status}</p>;
       }
       render(<AuthProvider><Capture /></AuthProvider>);
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); }); // initial attempt + the bounded retries
+      await act(async () => { await vi.advanceTimersByTimeAsync(80_000); }); // exceed the 75s elapsed-time budget, including jitter
       expect(screen.getByTestId("s-a")).toHaveTextContent("unavailable");
       const afterBootstrap = refreshCalls;
-      expect(afterBootstrap).toBe(9); // full bounded retry window in the current policy
+      expect(afterBootstrap).toBeGreaterThanOrEqual(8);
+      expect(afterBootstrap).toBeLessThanOrEqual(10); // jitter changes attempt count; the elapsed-time budget is the contract
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
       expect(refreshCalls).toBe(afterBootstrap); // no unbounded loop while unavailable
 
