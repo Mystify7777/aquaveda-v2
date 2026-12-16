@@ -67,27 +67,59 @@ export function openDisputesForResolution(issue, resolutionRef) {
   return deriveOpenDisputes(issue).filter((event) => event.resolutionRef === resolutionRef);
 }
 
-/** True only when a signed-in non-resolver can still raise within every cap. */
-export function canRaiseDispute(issue, actor) {
+/**
+ * Shared decision used by both workflow capability projection and the
+ * mutation service. Returning the facts avoids re-deriving cycle/cap rules in
+ * two separate authorization paths.
+ */
+export function assessRaiseDispute(issue, actor) {
   const resolution = currentResolution(issue);
-  if (!resolution || !actor?.id || idOf(actor.id) === resolution.resolverId) return false;
+  if (!resolution || !actor?.id) {
+    return { allowed: false, failure: "unavailable", resolution: null, open: [] };
+  }
+  if (idOf(actor.id) === resolution.resolverId) {
+    return { allowed: false, failure: "resolver", resolution, open: [] };
+  }
 
-  const raisedCount = (issue.disputeHistory ?? []).filter((event) => event.type === "raised").length;
-  if (raisedCount >= DISPUTE_LIMITS.MAX_RAISED_PER_ISSUE) return false;
-
+  const history = Array.isArray(issue.disputeHistory) ? issue.disputeHistory : [];
+  const raisedCount = history.filter((event) => event.type === "raised").length;
   const open = openDisputesForResolution(issue, resolution.resolutionRef);
-  if (open.length >= DISPUTE_LIMITS.MAX_OPEN_PER_CYCLE) return false;
-  return !open.some((event) => idOf(event.actor) === idOf(actor.id));
+  if (open.some((event) => idOf(event.actor) === idOf(actor.id))) {
+    return { allowed: false, failure: "already_open", resolution, open };
+  }
+  if (
+    raisedCount >= DISPUTE_LIMITS.MAX_RAISED_PER_ISSUE ||
+    open.length >= DISPUTE_LIMITS.MAX_OPEN_PER_CYCLE
+  ) {
+    return { allowed: false, failure: "cap_reached", resolution, open };
+  }
+  return { allowed: true, failure: null, resolution, open };
 }
 
 /** EXPERT/ADMIN may dismiss an open dispute, except the resolver of its cycle. */
-export function canDismissDispute(issue, actor) {
+export function assessDismissDispute(issue, actor) {
   const resolution = currentResolution(issue);
-  if (!resolution || !actor?.id || idOf(actor.id) === resolution.resolverId) return false;
-  if (actor.role !== "EXPERT" && actor.role !== "ADMIN") return false;
-  return openDisputesForResolution(issue, resolution.resolutionRef).length > 0;
+  if (!actor?.id || (actor.role !== "EXPERT" && actor.role !== "ADMIN")) {
+    return { allowed: false, failure: "role", resolution, open: [] };
+  }
+  if (!resolution) return { allowed: false, failure: "unavailable", resolution: null, open: [] };
+  if (idOf(actor.id) === resolution.resolverId) {
+    return { allowed: false, failure: "resolver", resolution, open: [] };
+  }
+  const open = openDisputesForResolution(issue, resolution.resolutionRef);
+  if (open.length === 0) {
+    return { allowed: false, failure: "not_open", resolution, open };
+  }
+  return { allowed: true, failure: null, resolution, open };
 }
 
+export function canRaiseDispute(issue, actor) {
+  return assessRaiseDispute(issue, actor).allowed;
+}
+
+export function canDismissDispute(issue, actor) {
+  return assessDismissDispute(issue, actor).allowed;
+}
 
 function lookupActor(actorsById, id) {
   const key = idOf(id);
