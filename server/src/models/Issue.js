@@ -154,8 +154,32 @@ const disputeHistoryEntrySchema = new Schema(
     },
     actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
     timestamp: { type: Date, required: true },
-    note: { type: String, maxlength: NOTE_MAX_LENGTH },
-    basis: { type: String, enum: ["merit", "abuse"] },
+    note: {
+      type: String,
+      maxlength: NOTE_MAX_LENGTH,
+      required() { return this.type === "raised" || this.type === "dismissed"; },
+      validate: {
+        validator(value) {
+          return this.type === "raised" || this.type === "dismissed"
+            ? typeof value === "string" && value.trim().length > 0
+            : value === undefined;
+        },
+        message: "Only raised/dismissed dispute events may carry a non-empty note",
+      },
+    },
+    basis: {
+      type: String,
+      enum: ["merit", "abuse"],
+      required() { return this.type === "dismissed"; },
+      validate: {
+        validator(value) {
+          return this.type === "dismissed"
+            ? value === "merit" || value === "abuse"
+            : value === undefined;
+        },
+        message: "Only dismissed dispute events may carry a basis",
+      },
+    },
   },
   { _id: false },
 );
