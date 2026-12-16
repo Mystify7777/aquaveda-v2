@@ -201,7 +201,7 @@ describe("IssueActionBar — mutation", () => {
 
   it("no-input action submits directly and blocks duplicates", async () => {
     getWf.mockResolvedValue(wf("remediation.accept"));
-    let resolve!: (v: { issue: unknown; workflow: { actions: string[]; disputes: [] } }) => void;
+    let resolve!: (v: { issue: unknown; workflow: { actions: string[]; disputes: never[] } }) => void;
     exec.mockReturnValue(new Promise((r) => (resolve = r)));
     render(<IssueActionBar issueId="i1" />);
     const user = userEvent.setup();
