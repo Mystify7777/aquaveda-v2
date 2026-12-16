@@ -15,6 +15,7 @@ import {
   expectCode,
   makeUser,
   makeWorld,
+  openIssue,
   raw,
   resolvedIssue,
   withInterleave,
@@ -83,7 +84,7 @@ describe("raiseResolutionDispute", () => {
     const issue = await resolvedIssue(w);
     await changeStatus(asActor(w.expert2), issue._id, "verified", { note: "checked" });
     await expectCode(raiseResolutionDispute(asActor(w.other), issue._id, { note: "too late" }), "INVALID_STATE");
-    const active = await (await import("./helpers/lifecycleFixtures.js")).openIssue(w);
+    const active = await openIssue(w);
     await expectCode(raiseResolutionDispute(asActor(w.other), active._id, { note: "too early" }), "INVALID_STATE");
   });
 
