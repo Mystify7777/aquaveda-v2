@@ -3,6 +3,7 @@ import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 import { Issue } from "../src/models/Issue.js";
+import { User } from "../src/models/User.js";
 import {
   changeStatus,
   dismissResolutionDispute,
@@ -56,6 +57,7 @@ describe("raiseResolutionDispute", () => {
     assert.equal(String(stored.disputeHistory[0].actor), w.other.id);
     assert.equal(stored.disputeHistory[0].note, "The leak is still active.");
     assert.equal(openEvents(stored).size, 1);
+    assert.ok(!("disputeHistory" in updated.toJSON()), "Mongoose JSON serialization must strip raw dispute history");
   });
 
   it("requires a non-empty bounded note and does not append on validation failure", async () => {
@@ -68,8 +70,9 @@ describe("raiseResolutionDispute", () => {
 
   it("rejects the resolver even if the resolver is now ADMIN, with the safe reason", async () => {
     const issue = await resolvedIssue(w);
+    await User.updateOne({ _id: w.grantee.id }, { $set: { role: "ADMIN" } });
     await expectCode(
-      raiseResolutionDispute(asActor(w.grantee), issue._id, { note: "I disagree." }),
+      raiseResolutionDispute({ id: w.grantee.id, role: "ADMIN" }, issue._id, { note: "I disagree." }),
       "FORBIDDEN",
       { reason: "DISPUTE_RESOLVER_CANNOT_RAISE" },
     );
@@ -153,7 +156,7 @@ describe("dismissResolutionDispute", () => {
     const raised = await raiseResolutionDispute(asActor(w.other), issue._id, { note: "Claim." });
     const disputeId = String(raised.disputeHistory.at(-1).disputeId);
     await expectCode(dismissResolutionDispute(asActor(w.reporter), issue._id, disputeId, { note: "no" }), "FORBIDDEN");
-    await expectCode(dismissResolutionDispute(asActor(w.grantee), issue._id, disputeId, { note: "self" }), "FORBIDDEN");
+    await expectCode(dismissResolutionDispute({ id: w.grantee.id, role: "EXPERT" }, issue._id, disputeId, { note: "self" }), "FORBIDDEN");
     await dismissResolutionDispute(asActor(w.expert2), issue._id, disputeId, { note: "dismiss" });
     await expectCode(dismissResolutionDispute(asActor(w.expert2), issue._id, disputeId, { note: "again" }), "INVALID_STATE");
     assert.equal((await raw(issue._id)).disputeHistory.filter((event) => event.type === "dismissed").length, 1);
