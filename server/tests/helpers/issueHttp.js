@@ -94,7 +94,7 @@ export function keysDeep(value, out = new Set()) {
   return out;
 }
 
-export const PRIVATE_KEYS = ["remediation", "remediationHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
+export const PRIVATE_KEYS = ["remediation", "remediationHistory", "disputeHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
 
 export function assertNoPrivateKeys(assert, json, allow = []) {
   const keys = keysDeep(json);
