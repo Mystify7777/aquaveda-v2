@@ -23,6 +23,7 @@ const EXPECTED: Record<WorkflowAction, [string, Record<string, string>]> = {
   "remediation.release": ["/api/v1/issues/i1/remediation/release", { note: "n" }],
   "remediation.start": ["/api/v1/issues/i1/start", { note: "n" }],
   "remediation.resolve": ["/api/v1/issues/i1/resolve", { note: "n" }],
+  "remediation.progress": ["/api/v1/issues/i1/remediation/progress", { note: "n" }],
   "resolution.verify": ["/api/v1/issues/i1/verify", { note: "n" }],
   "resolution.fail": ["/api/v1/issues/i1/fail-verification", { note: "n" }],
   "disposition.invalid": ["/api/v1/issues/i1/disposition", { type: "invalid", note: "n" }],

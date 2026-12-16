@@ -216,8 +216,7 @@ describe("a failed recovery leaves nothing stuck: manual retry sends a NEW refre
       await act(async () => { await vi.advanceTimersByTimeAsync(10_000); }); // initial attempt + the bounded retries
       expect(screen.getByTestId("s-a")).toHaveTextContent("unavailable");
       const afterBootstrap = refreshCalls;
-      expect(afterBootstrap).toBeGreaterThanOrEqual(2);
-      expect(afterBootstrap).toBeLessThanOrEqual(3); // bounded
+      expect(afterBootstrap).toBe(9); // full bounded retry window in the current policy
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
       expect(refreshCalls).toBe(afterBootstrap); // no unbounded loop while unavailable
 

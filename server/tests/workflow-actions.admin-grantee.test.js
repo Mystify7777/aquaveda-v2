@@ -98,7 +98,7 @@ describe("one ADMIN carried through the whole lifecycle: every step listed, then
     assert.deepEqual(await actionsFor(admin, id), ["remediation.revoke", "remediation.release", "remediation.start"]);
 
     await listedThenPerformed(admin, id, "remediation.start", () => changeStatus(admin, id, "in_progress", { expectedFrom: "acknowledged" }));
-    assert.deepEqual(await actionsFor(admin, id), ["remediation.revoke", "remediation.release", "remediation.resolve"]);
+    assert.deepEqual(await actionsFor(admin, id), ["remediation.revoke", "remediation.release", "remediation.resolve", "remediation.progress"]);
 
     await listedThenPerformed(admin, id, "remediation.resolve", () =>
       changeStatus(admin, id, "resolved", { note: "Replaced the section.", expectedFrom: "in_progress" }),
@@ -164,7 +164,7 @@ describe("a grantee promoted to ADMIN mid-flight keeps working (ADR-0007 invaria
       "role confers revoke; the unchanged grant still confers release/start",
     );
     await listedThenPerformed(promoted, id, "remediation.start", () => changeStatus(promoted, id, "in_progress", { expectedFrom: "acknowledged" }));
-    assert.deepEqual(await actionsFor(promoted, id), ["remediation.revoke", "remediation.release", "remediation.resolve"]);
+    assert.deepEqual(await actionsFor(promoted, id), ["remediation.revoke", "remediation.release", "remediation.resolve", "remediation.progress"]);
     await listedThenPerformed(promoted, id, "remediation.resolve", () =>
       changeStatus(promoted, id, "resolved", { note: "Done after promotion.", expectedFrom: "in_progress" }),
     );

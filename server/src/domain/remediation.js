@@ -16,6 +16,7 @@ export const REMEDIATION_EVENT_TYPES = Object.freeze([
   "released",
   "withdrawn",
   "revoked",
+  "progress",
 ]);
 
 /**

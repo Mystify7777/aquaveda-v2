@@ -112,7 +112,8 @@ export type IssueActivityType =
   | "responsibility_declined"
   | "responsibility_released"
   | "responsibility_withdrawn"
-  | "responsibility_revoked";
+  | "responsibility_revoked"
+  | "progress_noted";
 
 /**
  * One entry of the server-provided public activity log, already in the
@@ -124,7 +125,7 @@ export interface IssueActivityEntry {
   type: IssueActivityType;
   timestamp: string;
   actor: PublicActor | null;
-  /** Public transition note (UNTRUSTED user text) or null. */
+  /** Public transition/progress note (UNTRUSTED user text) or null. */
   note: string | null;
   fromStatus?: IssueStatus | null;
   toStatus?: IssueStatus;

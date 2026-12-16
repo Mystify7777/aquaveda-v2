@@ -61,6 +61,7 @@ describe("describeActivity", () => {
       responsibility_released: "Responsibility released",
       responsibility_withdrawn: "Responsibility offer withdrawn",
       responsibility_revoked: "Responsibility revoked",
+      progress_noted: "Progress update",
     };
     for (const [type, title] of Object.entries(titles)) {
       expect(describeActivity(entry({ type: type as IssueActivityType }))).toEqual({ kind: "responsibility", title });

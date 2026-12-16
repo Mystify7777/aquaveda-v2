@@ -12,6 +12,7 @@ const REASONS = [
   "GRANT_EXISTS",
   "GRANT_ALREADY_ACCEPTED",
   "GRANT_NOT_ACCEPTED",
+  "PROGRESS_CAP_REACHED",
   "NO_GRANT",
   "SELF_GRANT_NOT_PERMITTED",
   // ADR-0012 (#255): administrator targeting protection on account governance.

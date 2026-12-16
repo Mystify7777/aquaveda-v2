@@ -96,6 +96,32 @@ describe("projectPublicActivityLog", () => {
     assert.equal(log.find((e) => e.id === "r:1").actor.name, "Gita Grantee");
   });
 
+  it("publishes progress notes with the accepted assignee as actor, without exposing grant metadata", () => {
+    const issue = {
+      statusHistory: [],
+      remediationHistory: [{
+        type: "progress",
+        grantId: G1,
+        actor: GRANTEE,
+        grantee: GRANTEE,
+        timestamp: T(25),
+        note: "Checked the pump and restored normal flow.",
+      }],
+    };
+    const [entry] = projectPublicActivityLog(issue, actors);
+    assert.deepEqual(entry, {
+      id: "r:0",
+      type: "progress_noted",
+      timestamp: T(25),
+      actor: { _id: GRANTEE, name: "Gita Grantee", role: "USER" },
+      note: "Checked the pump and restored normal flow.",
+    });
+    const text = JSON.stringify(entry);
+    for (const privateField of ["grantId", G1, "grantee", "remediationHistory"]) {
+      assert.ok(!text.includes(privateField), `public progress projection must omit ${privateField}`);
+    }
+  });
+
   it("every non-acceptance responsibility event is neutral (no actor, no note)", () => {
     const types = ["declined", "released", "withdrawn", "revoked"];
     const issue = {

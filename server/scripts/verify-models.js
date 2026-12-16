@@ -585,13 +585,13 @@ check("8b-2. Issue.remediation is absent by default (existing Issues stay valid,
   assert.deepEqual(doc.remediationHistory.toObject(), []);
 });
 
-check("8b-3. Issue.remediationHistory events: exact fields, six types, note bounded", () => {
+check("8b-3. Issue.remediationHistory events: exact fields, seven types, note bounded", () => {
   const sub = Issue.schema.path("remediationHistory").schema;
   assert.deepEqual(
     Object.keys(sub.paths).sort(),
     ["actor", "expertCount", "grantId", "grantee", "note", "selfGrant", "threshold", "timestamp", "type"],
   );
-  assert.deepEqual(sub.path("type").enumValues, ["granted", "accepted", "declined", "released", "withdrawn", "revoked"]);
+  assert.deepEqual(sub.path("type").enumValues, ["granted", "accepted", "declined", "released", "withdrawn", "revoked", "progress"]);
   assert.equal(sub.path("note").options.maxlength, 2000);
   assert.equal(Issue.schema.path("statusHistory").schema.path("note").options.maxlength, 2000);
 });

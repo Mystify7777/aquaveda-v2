@@ -69,6 +69,7 @@ const LOG_TYPE = Object.freeze({
   released: "responsibility_released",
   withdrawn: "responsibility_withdrawn",
   revoked: "responsibility_revoked",
+  progress: "progress_noted",
 });
 
 /**
@@ -76,8 +77,9 @@ const LOG_TYPE = Object.freeze({
  * (status transitions and responsibility changes), derived from the two
  * histories, so it can never disagree with them.
  *
- * Redaction (ADR-0007 §8): no grantee identity before acceptance, no notes on
- * responsibility events, no `grantId`, no self-grant/policy metadata.
+ * Redaction (ADR-0007 §8 / ADR-0008 §4): no grantee identity before acceptance,
+ * no responsibility notes except the deliberate public `progress` note, no
+ * `grantId`, and no self-grant/policy metadata.
  * Ordering: timestamp, then source (statusHistory before remediationHistory),
  * then index. Equal-timestamp order is a presentation tie-break, NOT a
  * guarantee of causal order.
@@ -113,8 +115,8 @@ export function projectPublicActivityLog(issue, actorsById) {
         type,
         timestamp: e.timestamp,
         // Only acceptance names a person (the assignee becomes public then).
-        actor: e.type === "accepted" ? lookupActor(actorsById, e.grantee) : null,
-        note: null,
+        actor: e.type === "accepted" || e.type === "progress" ? lookupActor(actorsById, e.grantee) : null,
+        note: e.type === "progress" ? e.note ?? null : null,
       },
     });
   });

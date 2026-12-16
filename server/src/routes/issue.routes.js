@@ -8,6 +8,7 @@ import {
   releaseRemediation,
   withdrawRemediation,
   revokeRemediation,
+  recordRemediationProgress,
 } from "../services/remediation.service.js";
 import { toCreatedIssueDTO } from "../services/issue.dto.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
@@ -156,7 +157,7 @@ action("/:issueId/resolve", noteBodySchema, "Issue resolved", transition("resolv
 action("/:issueId/verify", noteBodySchema, "Resolution verified", transition("verified", "resolved"));
 action("/:issueId/fail-verification", noteBodySchema, "Verification failed; remediation continues", transition("in_progress", "resolved"));
 
-// Remediation grant operations (ADR-0007 §2).
+// Remediation grant operations (ADR-0007 §2) and progress notes (ADR-0008 §4).
 action(
   "/:issueId/remediation/grant",
   grantRemediationSchema,
@@ -169,5 +170,6 @@ action("/:issueId/remediation/decline", noteBodySchema, "Remediation declined", 
 action("/:issueId/remediation/release", noteBodySchema, "Remediation released", withNote(releaseRemediation));
 action("/:issueId/remediation/withdraw", noteBodySchema, "Remediation withdrawn", withNote(withdrawRemediation));
 action("/:issueId/remediation/revoke", noteBodySchema, "Remediation revoked", withNote(revokeRemediation));
+action("/:issueId/remediation/progress", noteBodySchema, "Remediation progress recorded", withNote(recordRemediationProgress));
 
 export default issueRouter;

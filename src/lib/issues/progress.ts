@@ -43,6 +43,7 @@ const RESPONSIBILITY_TITLES: Record<Exclude<IssueActivityType, "report_submitted
   responsibility_released: "Responsibility released",
   responsibility_withdrawn: "Responsibility offer withdrawn",
   responsibility_revoked: "Responsibility revoked",
+  progress_noted: "Progress update"
 };
 
 /**
