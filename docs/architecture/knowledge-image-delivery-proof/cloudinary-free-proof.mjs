@@ -181,7 +181,7 @@ const record = (id, condition, result, detail, { informational = false } = {}) =
 };
 const asResult = (pass) => (pass === null ? "INCONCLUSIVE" : pass ? "PASS" : "FAIL");
 
-const publicId = `aquaveda-proof-297-${crypto.randomBytes(4).toString("hex")}`;
+const publicId = `aquaveda-proof-297-${crypto.randomUUID()}`;
 const ERROR_HINT = /plan|upgrade|not enabled|feature|premium|enterprise|add-?on/i;
 
 async function run() {
@@ -195,7 +195,7 @@ async function run() {
   const ORIGINAL = makePng(64);
   const file = { data: ORIGINAL, name: "proof.png", contentType: "image/png" };
   const eager = "c_limit,w_32";
-  const signedUpload = { timestamp: Math.floor(Date.now() / 1000), allowed_formats: "png,jpg,webp", eager, public_id: publicId, type: "authenticated" };
+  const signedUpload = { timestamp: Math.floor(Date.now() / 1000), allowed_formats: "png,jpg,webp", eager, public_id: publicId, type: "authenticated", overwrite: false };
   const up = await upload(signedUpload, file);
   let c1;
   if (up.status === 200 && up.json?.type === "authenticated") c1 = "PASS";
@@ -272,7 +272,7 @@ async function run() {
   record("C5", "an SVG is refused when allowed_formats=png,jpg,webp", classifyRefusal(svgUp), { httpStatus: svgUp.status, error: svgUp.error, networkError: svgUp.networkError ?? null });
 
   // C6: nothing in the run needed a paid add-on. Only calls that are SUPPOSED to succeed can reveal a missing entitlement.
-  const gating = evidence.filter((e) => ["C1", "C1b", "C2a", "C2b"].includes(e.id));
+  const gating = evidence.filter((e) => ["C0", "C1", "C1b", "C2a", "C2b"].includes(e.id));
   const hints = evidence
     .filter((e) => ["C0", "C1", "C1b", "C2a", "C2b"].includes(e.id))
     .flatMap((e) => [e.detail?.error, e.detail?.cldError])
