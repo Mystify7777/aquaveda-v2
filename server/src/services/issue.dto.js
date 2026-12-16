@@ -168,6 +168,7 @@ export function toWorkflowDTO(view) {
     disputes: (view.disputes ?? []).map((d) => ({
       resolutionRef: d.resolutionRef,
       raisedAt: d.raisedAt,
+      ...(d.disputeId !== undefined ? { disputeId: String(d.disputeId) } : {}),
       reason: d.reason,
       outcome: d.outcome,
       closedAt: d.closedAt,
