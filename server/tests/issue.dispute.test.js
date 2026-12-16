@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
@@ -113,7 +114,7 @@ describe("raiseResolutionDispute", () => {
     const rawIssue = await raw(issue._id);
     const seeded = Array.from({ length: 20 }, (_, i) => ({
       type: "raised",
-      disputeId: new (await import("mongoose")).default.Types.ObjectId(),
+      disputeId: new mongoose.Types.ObjectId(),
       resolutionRef: rawIssue.statusHistory.length - 1,
       actor: users[0].id,
       timestamp: new Date(),
