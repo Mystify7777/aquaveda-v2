@@ -754,6 +754,7 @@ function collectActorIds(plain) {
   for (const h of plain.statusHistory ?? []) ids.push(h.actor);
   if (plain.remediation) ids.push(plain.remediation.actor, plain.remediation.grantedBy);
   for (const e of plain.remediationHistory ?? []) ids.push(e.actor, e.grantee);
+  for (const e of plain.disputeHistory ?? []) ids.push(e.actor);
   if (plain.disposition) ids.push(plain.disposition.actor);
   return ids;
 }
