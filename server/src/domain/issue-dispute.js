@@ -111,6 +111,7 @@ export function visibleDisputes(issue, viewer, actorsById) {
     if (!disputeId) continue;
     if (event.type === "raised") {
       records.set(disputeId, {
+        disputeId,
         resolutionRef: event.resolutionRef,
         raisedAt: event.timestamp,
         raisedById: idOf(event.actor),
@@ -141,6 +142,7 @@ export function visibleDisputes(issue, viewer, actorsById) {
     return {
       resolutionRef: record.resolutionRef,
       raisedAt: record.raisedAt,
+      ...(roleViewer && !isResolver ? { disputeId: record.disputeId } : {}),
       reason: record.reason,
       outcome: record.outcome,
       closedAt: record.closedAt,
