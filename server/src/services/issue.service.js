@@ -4,9 +4,9 @@ import { isGrantee } from "../domain/remediation.js";
 import { canAssignDisposition, ISSUE_DISPOSITIONS } from "../domain/issue-disposition.js";
 import { resolverOf } from "../domain/issue-lifecycle.js";
 import {
-  DISPUTE_LIMITS,
+  assessDismissDispute,
+  assessRaiseDispute,
   currentResolution,
-  openDisputesForResolution,
 } from "../domain/issue-dispute.js";
 import { Issue } from "../models/Issue.js";
 // Imported for its model-registration side effect only — not called
@@ -450,31 +450,27 @@ export async function raiseResolutionDispute(actorContext, issueId, { note } = {
     throw invalidState("A resolution can only be disputed while the Issue is resolved");
   }
 
-  const resolution = currentResolution(issue);
-  if (!resolution) throw invalidState("The current resolution history entry is unavailable");
-  if (resolution.resolverId === String(actorContext.id)) {
+  const decision = assessRaiseDispute(issue, actorContext);
+  if (decision.failure === "unavailable") {
+    throw invalidState("The current resolution history entry is unavailable");
+  }
+  if (decision.failure === "resolver") {
     throw forbidden("the resolver cannot dispute their own resolution", {
       reason: "DISPUTE_RESOLVER_CANNOT_RAISE",
     });
   }
-
-  const parsedNote = parseNote(note, { required: true });
-  if (!parsedNote.ok) throw validationFailed(parsedNote.problem, { field: "note" });
-
-  const history = issue.disputeHistory ?? [];
-  const raisedCount = history.filter((event) => event.type === "raised").length;
-  const open = openDisputesForResolution(issue, resolution.resolutionRef);
-  if (open.some((event) => String(event.actor) === String(actorContext.id))) {
+  if (decision.failure === "already_open") {
     throw invalidState("This user already has an open dispute for this resolution", {
       reason: "DISPUTE_ALREADY_OPEN",
     });
   }
-  if (
-    raisedCount >= DISPUTE_LIMITS.MAX_RAISED_PER_ISSUE ||
-    open.length >= DISPUTE_LIMITS.MAX_OPEN_PER_CYCLE
-  ) {
+  if (decision.failure === "cap_reached") {
     throw invalidState("The dispute limit has been reached", { reason: "DISPUTE_CAP_REACHED" });
   }
+  const { resolution } = decision;
+
+  const parsedNote = parseNote(note, { required: true });
+  if (!parsedNote.ok) throw validationFailed(parsedNote.problem, { field: "note" });
 
   const now = new Date();
   const disputeId = new mongoose.Types.ObjectId();
@@ -515,22 +511,22 @@ export async function raiseResolutionDispute(actorContext, issueId, { note } = {
  */
 export async function dismissResolutionDispute(actorContext, issueId, disputeId, { note } = {}) {
   requireActor(actorContext);
-  if (actorContext.role !== "EXPERT" && actorContext.role !== "ADMIN") {
-    throw forbidden("only an EXPERT or ADMIN may dismiss a resolution dispute");
-  }
-
   const issue = await loadIssueForDisputeMutation(issueId);
   if (issue.status !== "resolved") {
     throw invalidState("Disputes can only be dismissed while the Issue is resolved");
   }
-  const resolution = currentResolution(issue);
-  if (!resolution) throw invalidState("The current resolution history entry is unavailable");
-  if (resolution.resolverId === String(actorContext.id)) {
+  const decision = assessDismissDispute(issue, actorContext);
+  if (decision.failure === "role") {
+    throw forbidden("only an EXPERT or ADMIN may dismiss a resolution dispute");
+  }
+  if (decision.failure === "resolver") {
     throw forbidden("the resolver cannot dismiss a dispute against their own resolution");
   }
-
-  const dispute = openDisputesForResolution(issue, resolution.resolutionRef)
-    .find((event) => String(event.disputeId) === String(disputeId));
+  if (decision.failure === "unavailable") {
+    throw invalidState("The current resolution history entry is unavailable");
+  }
+  const { resolution } = decision;
+  const dispute = decision.open.find((event) => String(event.disputeId) === String(disputeId));
   if (!dispute) throw invalidState("The dispute is not open for the current resolution");
 
   const parsedNote = parseNote(note, { required: true });
