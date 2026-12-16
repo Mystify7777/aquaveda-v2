@@ -138,6 +138,22 @@ const issueDispositionHistoryEntrySchema = new Schema(
   { _id: false },
 );
 
+const disputeHistoryEntrySchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: ["raised", "dismissed", "upheld", "closed_verified"],
+      required: true,
+    },
+    disputeId: { type: Schema.Types.ObjectId, required: true },
+    resolutionRef: { type: Number, required: true, min: 0 },
+    actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    timestamp: { type: Date, required: true },
+    note: { type: String, maxlength: NOTE_MAX_LENGTH },
+    basis: { type: String, enum: ["merit", "abuse"] },
+  },
+  { _id: false },
+);
 const remediationEventSchema = new Schema(
   {
     type: { type: String, enum: REMEDIATION_EVENT_TYPES, required: true },
@@ -303,6 +319,11 @@ const issueSchema = new Schema(
       type: [remediationEventSchema],
       default: [],
     },
+    // ADR-0008 §5: append-only dispute events; absence preserves legacy documents.
+    disputeHistory: {
+      type: [disputeHistoryEntrySchema],
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -315,6 +336,7 @@ const issueSchema = new Schema(
       transform(_doc, ret) {
         delete ret.remediation;
         delete ret.remediationHistory;
+        delete ret.disputeHistory;
         return ret;
       },
     },
