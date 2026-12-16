@@ -16,8 +16,10 @@
  */
 
 import { evaluateWorkflowActions } from "./workflow-actions.js";
+import { visibleDisputes } from "./issue-dispute.js";
 
 const WORKFLOW_ROLES = new Set(["EXPERT", "ADMIN"]);
+const CLOSING_DISPUTE_TYPES = new Set(["dismissed", "upheld", "closed_verified"]);
 
 /**
  * Explicit field allowlists for raw remediation events. A view is BUILT from
@@ -73,14 +75,14 @@ const LOG_TYPE = Object.freeze({
 
 /**
  * Public activity log: one entry per successful Issue-document mutation
- * (status transitions and responsibility changes), derived from the two
- * histories, so it can never disagree with them.
+ * (status transitions, responsibility changes and disputes), derived from
+ * the append-only histories, so it can never disagree with them.
  *
  * Redaction (ADR-0007 §8): no grantee identity before acceptance, no notes on
  * responsibility events, no `grantId`, no self-grant/policy metadata.
- * Ordering: timestamp, then source (statusHistory before remediationHistory),
- * then index. Equal-timestamp order is a presentation tie-break, NOT a
- * guarantee of causal order.
+ * Ordering: timestamp, then source (statusHistory, remediationHistory,
+ * disputeHistory), then index. Equal-timestamp order is a presentation
+ * tie-break, NOT a guarantee of causal order.
  *
  * @returns {Array<{ id: string, type: string, timestamp: Date, actor: object|null, note: string|null,
  *   fromStatus?: string|null, toStatus?: string }>}
@@ -198,6 +200,7 @@ export function projectWorkflowView(issue, viewer, actorsById) {
         }
       : null,
     events: visibleRemediationEvents(issue, viewer),
+    disputes: visibleDisputes(issue, viewer, actorsById),
     // What THIS viewer may do now (ADR-0008 section 11): computed by the shared
     // capability evaluator from the same facts the services enforce.
     actions: evaluateWorkflowActions(issue, viewer),
