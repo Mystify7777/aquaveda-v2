@@ -205,6 +205,35 @@ describe("verification atomically closes every open dispute", () => {
   });
 });
 
+
+describe("dispute history schema invariants", () => {
+  it("requires integer resolution references, notes on raise/dismiss, and dismissal basis only on dismissal", async () => {
+    const issue = await resolvedIssue(w);
+    const doc = await Issue.findById(issue._id);
+    const common = {
+      disputeId: new mongoose.Types.ObjectId(),
+      resolutionRef: doc.statusHistory.length - 1,
+      actor: w.other.id,
+      timestamp: new Date(),
+    };
+
+    doc.disputeHistory = [{ ...common, type: "raised", note: "A reason." }];
+    await doc.validate();
+
+    doc.disputeHistory = [{ ...common, type: "raised", resolutionRef: 3.5, note: "A reason." }];
+    await assert.rejects(doc.validate(), (error) => error.name === "ValidationError");
+
+    doc.disputeHistory = [{ ...common, type: "raised" }];
+    await assert.rejects(doc.validate(), (error) => error.name === "ValidationError");
+
+    doc.disputeHistory = [{ ...common, type: "dismissed", note: "A note." }];
+    await assert.rejects(doc.validate(), (error) => error.name === "ValidationError");
+
+    doc.disputeHistory = [{ ...common, type: "upheld", note: "Should not be here." }];
+    await assert.rejects(doc.validate(), (error) => error.name === "ValidationError");
+  });
+});
+
 describe("stale snapshots fail atomically", () => {
   it("raise loses to a concurrent failed-verification transition", async () => {
     const issue = await resolvedIssue(w);
