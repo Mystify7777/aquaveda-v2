@@ -83,8 +83,10 @@ describe("viewer-specific dispute projection", () => {
     const admin = projectWorkflowView(issue(), { id: ADMIN, role: "ADMIN" }, actors);
     assert.equal(expert.disputes.length, 2);
     assert.equal(expert.disputes[0].raisedBy._id, USER_A);
+    assert.equal(expert.disputes[0].disputeId, "d00000000000000000000001");
     assert.equal(admin.disputes.length, 2);
     assert.equal(admin.disputes[1].raisedBy._id, USER_B);
+    assert.equal(admin.disputes[1].disputeId, "d00000000000000000000002");
   });
 
   it("workflow DTO is an allowlisted projection and never emits disputeId or raw history", () => {
