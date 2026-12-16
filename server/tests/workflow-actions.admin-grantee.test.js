@@ -45,7 +45,7 @@ async function listedThenPerformed(actor, id, action, perform) {
  */
 async function assertAdminBystanderCannotVerifyOrFail(id) {
   const bystander = asActor(await makeUser("ADMIN", "bystander-admin"));
-  assert.deepEqual(await actionsFor(bystander, id), [], "a bystander ADMIN holds nothing on a resolved issue");
+  assert.deepEqual(await actionsFor(bystander, id), ["resolution.dispute.raise"], "a bystander ADMIN may raise a dispute but holds no lifecycle authority");
   for (const target of ["verified", "in_progress"]) {
     await assert.rejects(
       () => changeStatus(bystander, id, target, { note: "n", expectedFrom: "resolved" }),
