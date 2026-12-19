@@ -30,8 +30,8 @@ import {
 /**
  * AGREEMENT: `workflow.actions` must equal what the real services permit.
  *
- * For every scenario (an Issue state) and every actor class, each of the eleven
- * operations is actually attempted against the real services (real MongoDB):
+ * For every scenario (an Issue state) and every actor class, each workflow
+ * operation is actually attempted against the real services (real MongoDB):
  *   - an operation NOT in `actions` must be refused (FORBIDDEN / INVALID_STATE)
  *     and must change nothing;
  *   - an operation IN `actions` must succeed (on a fresh copy of the scenario,
