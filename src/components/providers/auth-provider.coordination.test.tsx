@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 
 import { AuthProvider, useAuth } from "@/components/providers/auth-provider";
+import { AUTH_BOOTSTRAP_MAX_ELAPSED_MS } from "@/lib/auth-state";
 
 /**
  * #294 Pass 2: ONE logical session recovery must be ONE refresh request. Real provider + real auth modules + real API client;
@@ -188,6 +189,8 @@ describe("failure is shared, terminal and never recursive", () => {
 describe("a failed recovery leaves nothing stuck: manual retry sends a NEW refresh and succeeds", () => {
   it("bootstrap fails transiently until 'unavailable', then retryInitialization recovers with exactly one more refresh", async () => {
     vi.useFakeTimers();
+    // Jitter ratio is symmetric around 0.5: pin it so the retry schedule is deterministic.
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     try {
       let refreshCalls = 0;
       let down = true;
@@ -213,10 +216,11 @@ describe("a failed recovery leaves nothing stuck: manual retry sends a NEW refre
         return <p data-testid="s-a">{v.status}</p>;
       }
       render(<AuthProvider><Capture /></AuthProvider>);
-      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); }); // initial attempt + the bounded retries
+      // initial attempt + the bounded retries: the whole bootstrap budget, derived from the policy rather than a magic number
+      await act(async () => { await vi.advanceTimersByTimeAsync(AUTH_BOOTSTRAP_MAX_ELAPSED_MS + 1_000); });
       expect(screen.getByTestId("s-a")).toHaveTextContent("unavailable");
       const afterBootstrap = refreshCalls;
-      expect(afterBootstrap).toBe(9); // full bounded retry window in the current policy
+      expect(afterBootstrap).toBeGreaterThan(1); // retried within the budget; the exact schedule is asserted in lib/auth-state.test.js
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
       expect(refreshCalls).toBe(afterBootstrap); // no unbounded loop while unavailable
 
@@ -225,6 +229,7 @@ describe("a failed recovery leaves nothing stuck: manual retry sends a NEW refre
       expect(screen.getByTestId("s-a")).toHaveTextContent("authenticated");
       expect(refreshCalls).toBe(afterBootstrap + 1); // the earlier failure left no stale flight behind
     } finally {
+      random.mockRestore();
       vi.useRealTimers();
     }
   });
