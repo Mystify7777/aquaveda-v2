@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { Issue } from "../src/models/Issue.js";
 import { User } from "../src/models/User.js";
 import { WORKFLOW_ACTIONS, evaluateWorkflowActions } from "../src/domain/workflow-actions.js";
-import { changeStatus, createIssue, disposeIssue, getIssueWorkflowView } from "../src/services/issue.service.js";
+import { changeStatus, createIssue, disposeIssue, dismissResolutionDispute, getIssueWorkflowView, raiseResolutionDispute } from "../src/services/issue.service.js";
+import { canRaiseDispute, currentResolution, openDisputesForResolution } from "../src/domain/issue-dispute.js";
 import {
   acceptRemediation,
   declineRemediation,
@@ -29,8 +30,8 @@ import {
 /**
  * AGREEMENT: `workflow.actions` must equal what the real services permit.
  *
- * For every scenario (an Issue state) and every actor class, each of the eleven
- * operations is actually attempted against the real services (real MongoDB):
+ * For every scenario (an Issue state) and every actor class, each workflow
+ * operation is actually attempted against the real services (real MongoDB):
  *   - an operation NOT in `actions` must be refused (FORBIDDEN / INVALID_STATE)
  *     and must change nothing;
  *   - an operation IN `actions` must succeed (on a fresh copy of the scenario,
@@ -61,6 +62,13 @@ const OPS = {
   "remediation.resolve": (a, id) => changeStatus(a, id, "resolved", { note: "n", expectedFrom: "in_progress" }),
   "resolution.verify": (a, id) => changeStatus(a, id, "verified", { note: "n", expectedFrom: "resolved" }),
   "resolution.fail": (a, id) => changeStatus(a, id, "in_progress", { note: "n", expectedFrom: "resolved" }),
+  "resolution.dispute.raise": (a, id) => raiseResolutionDispute(a, id, { note: "test dispute" }),
+  "resolution.dispute.dismiss": async (a, id) => {
+    const issue = await Issue.findById(id).lean();
+    const resolution = currentResolution(issue);
+    const dispute = resolution ? openDisputesForResolution(issue, resolution.resolutionRef)[0] : null;
+    return dismissResolutionDispute(a, id, String(dispute?.disputeId ?? "000000000000000000000000"), { note: "reviewed" });
+  },
 };
 
 const CLASSES = ["reporter", "other", "grantee", "expert1", "expert2", "admin"];
@@ -128,6 +136,12 @@ const SCENARIOS = {
     return { w, id: issue._id };
   },
   "resolved (resolver is the grantee)": viaFixture(resolvedIssue),
+  "resolved (open dispute)": async () => {
+    const w = await makeWorld();
+    const issue = await resolvedIssue(w);
+    await raiseResolutionDispute(asActor(w.other), issue._id, { note: "test concern" });
+    return { w, id: issue._id };
+  },
   "resolved (resolver is an EXPERT)": selfGrantedResolved,
   verified: viaFixture(verifiedIssue),
   "acknowledged, ADMIN is the pending grantee": () => adminGranteeAt("pending"),
@@ -200,12 +214,16 @@ for (const [name, build] of Object.entries(SCENARIOS)) {
 }
 
 describe("agreement: privacy of the list", () => {
-  it("an ordinary USER who is not the grantee has NO actions in any state, so a pending grant is invisible to them", async () => {
+  it("ordinary USERs receive only dispute-raise capability when eligible, never unrelated workflow authority", async () => {
     for (const [name, build] of Object.entries(SCENARIOS)) {
       const base = await build();
       for (const cls of ["reporter", "other"]) {
-        const { actions } = await getIssueWorkflowView(asActor(base.w[cls]), base.id);
-        const expected = name === "open" && cls === "reporter" ? ["disposition.withdraw"] : [];
+        const actor = asActor(base.w[cls]);
+        const { actions } = await getIssueWorkflowView(actor, base.id);
+        const doc = await Issue.findById(base.id).lean();
+        const expected = [];
+        if (name === "open" && cls === "reporter") expected.push("disposition.withdraw");
+        if (canRaiseDispute(doc, actor)) expected.push("resolution.dispute.raise");
         assert.deepEqual(actions, expected, `${name} / ${cls}`);
       }
     }

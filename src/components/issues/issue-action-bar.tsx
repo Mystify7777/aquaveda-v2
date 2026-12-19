@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ExpertUserPicker } from "@/components/issues/expert-user-picker";
-import { executeIssueAction, getIssueWorkflow, type IssueWorkflow } from "@/lib/api/issue-workflow";
+import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute, type IssueWorkflow } from "@/lib/api/issue-workflow";
 import { useApiResource } from "@/lib/api/use-api-resource";
 import {
   ACTION_SPECS,
@@ -126,6 +126,185 @@ function ActionForm({
   );
 }
 
+function DisputePanel({
+  issueId,
+  workflow,
+  busy,
+  onWorkflowUpdated,
+  onReload,
+  onRefresh,
+}: {
+  issueId: string;
+  workflow: IssueWorkflow;
+  busy: boolean;
+  onWorkflowUpdated: (workflow: IssueWorkflow) => void;
+  onReload: () => void;
+  onRefresh: () => void;
+}) {
+  const canRaise = workflow.actions.includes("resolution.dispute.raise");
+  const canDismiss = workflow.actions.includes("resolution.dispute.dismiss");
+  const disputes = workflow.disputes ?? [];
+  const [raising, setRaising] = useState(false);
+  const [raiseNote, setRaiseNote] = useState("");
+  const [dismissNotes, setDismissNotes] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submitRaise(event: FormEvent) {
+    event.preventDefault();
+    if (pending || busy) return;
+    if (!raiseNote.trim()) {
+      setError("A reason is required.");
+      return;
+    }
+    setPending("raise");
+    setError(null);
+    try {
+      const result = await raiseIssueDispute(issueId, raiseNote);
+      onWorkflowUpdated(result.workflow);
+      setRaiseNote("");
+      setRaising(false);
+      onRefresh();
+    } catch (cause) {
+      const failure = describeActionFailure(cause);
+      setError(failure.message);
+      if (failure.refresh) onRefresh();
+      if (failure.reload) onReload();
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function submitDismiss(disputeId: string) {
+    if (pending || busy) return;
+    const note = dismissNotes[disputeId] ?? "";
+    if (!note.trim()) {
+      setError("A dismissal note is required.");
+      return;
+    }
+    setPending(disputeId);
+    setError(null);
+    try {
+      const result = await dismissIssueDispute(issueId, disputeId, note);
+      onWorkflowUpdated(result.workflow);
+      setDismissNotes((current) => ({ ...current, [disputeId]: "" }));
+      onRefresh();
+    } catch (cause) {
+      const failure = describeActionFailure(cause);
+      setError(failure.message);
+      if (failure.refresh) onRefresh();
+      if (failure.reload) onReload();
+    } finally {
+      setPending(null);
+    }
+  }
+
+  if (!canRaise && !canDismiss && disputes.length === 0) return null;
+
+  return (
+    <section aria-label="Resolution disputes" className="mt-4 space-y-3 border-t pt-4">
+      <div className="space-y-1">
+        <h3 className="font-medium">Resolution review</h3>
+        <p className="text-muted-foreground text-sm">
+          Disputes provide context for independent review. They do not change the Issue status or force a verification outcome.
+        </p>
+      </div>
+
+      {disputes.map((dispute, index) => {
+        const disputeId = dispute.disputeId;
+        const canDismissThis = canDismiss && !!disputeId && dispute.outcome === null;
+        const outcomeLabel = dispute.outcome === "dismissed"
+          ? "Dismissed"
+          : dispute.outcome === "upheld"
+            ? "Upheld during failed verification"
+            : dispute.outcome === "closed_verified"
+              ? "Closed after verification"
+              : "Open";
+        return (
+          <article key={disputeId ?? `${dispute.resolutionRef}:${dispute.raisedAt}:${index}`} className="rounded-md border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Dispute · {outcomeLabel}</p>
+              {dispute.raisedBy && (
+                <p className="text-muted-foreground text-xs">Raised by {dispute.raisedBy.name}</p>
+              )}
+            </div>
+            <p className="mt-2 break-words whitespace-pre-line text-sm">{dispute.reason}</p>
+            {dispute.dismissalNote && (
+              <p className="text-muted-foreground mt-2 whitespace-pre-line text-sm">
+                Review note: {dispute.dismissalNote}
+              </p>
+            )}
+            {canDismissThis && (
+              <form
+                className="mt-3 space-y-2"
+                aria-label="Dismiss resolution dispute"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitDismiss(disputeId);
+                }}
+              >
+                <label className="text-sm font-medium" htmlFor={`dismiss-${disputeId}`}>
+                  Dismissal note (required)
+                </label>
+                <Textarea
+                  id={`dismiss-${disputeId}`}
+                  rows={2}
+                  value={dismissNotes[disputeId] ?? ""}
+                  onChange={(event) => {
+                    setDismissNotes((current) => ({ ...current, [disputeId]: event.target.value }));
+                    setError(null);
+                  }}
+                  disabled={pending !== null || busy}
+                />
+                <Button type="submit" variant="outline" disabled={pending !== null || busy} aria-busy={pending === disputeId}>
+                  {pending === disputeId ? "Dismissing…" : "Dismiss dispute"}
+                </Button>
+              </form>
+            )}
+          </article>
+        );
+      })}
+
+      {canRaise && (
+        <div className="space-y-2">
+          <p className="text-muted-foreground text-xs">
+            The resolver will see the reason you provide. Anonymity is not guaranteed: the reason itself may identify you, and EXPERT/ADMIN reviewers can see the disputant&apos;s identity.
+          </p>
+          {!raising ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setRaising(true)} disabled={pending !== null || busy}>
+              Challenge this resolution
+            </Button>
+          ) : (
+            <form onSubmit={submitRaise} className="space-y-2" aria-label="Challenge this resolution">
+              <label className="text-sm font-medium" htmlFor="resolution-dispute-reason">Reason for challenging this resolution</label>
+              <Textarea
+                id="resolution-dispute-reason"
+                rows={3}
+                value={raiseNote}
+                onChange={(event) => {
+                  setRaiseNote(event.target.value);
+                  setError(null);
+                }}
+                disabled={pending !== null || busy}
+              />
+              <div className="flex gap-2">
+                <Button type="submit" variant="outline" disabled={pending !== null || busy} aria-busy={pending === "raise"}>
+                  {pending === "raise" ? "Submitting…" : "Submit challenge"}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setRaising(false)} disabled={pending !== null || busy}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {error && <p role="alert" className="text-sm">{error}</p>}
+    </section>
+  );
+}
+
 export function IssueActionBar({ issueId }: { issueId: string }) {
   const router = useRouter();
   // `scope` identifies one authoritative read. Bumping the epoch re-reads /workflow
@@ -214,7 +393,8 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
     );
   }
 
-  if (actions.length === 0 && !shownMessage && !failure) return null;
+  const disputeVisible = workflow.actions.some((action) => action === "resolution.dispute.raise" || action === "resolution.dispute.dismiss") || (workflow.disputes?.length ?? 0) > 0;
+  if (actions.length === 0 && !disputeVisible && !shownMessage && !failure) return null;
 
   return (
     <section aria-label="Issue actions" className="rounded-lg border p-4">
@@ -255,6 +435,14 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
           onEdit={() => setFailure(null)}
         />
       )}
+      <DisputePanel
+        issueId={issueId}
+        workflow={workflow}
+        busy={pendingId !== null}
+        onWorkflowUpdated={(nextWorkflow) => setAdopted({ scope: scopeOf(epochRef.current), workflow: nextWorkflow })}
+        onReload={reload}
+        onRefresh={() => router.refresh()}
+      />
       {failure && (
         <p role="alert" className="mt-3 text-sm">
           {failure.message}{" "}

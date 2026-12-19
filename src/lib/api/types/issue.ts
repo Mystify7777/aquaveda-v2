@@ -112,7 +112,9 @@ export type IssueActivityType =
   | "responsibility_declined"
   | "responsibility_released"
   | "responsibility_withdrawn"
-  | "responsibility_revoked";
+  | "responsibility_revoked"
+  | "resolution_disputed"
+  | "dispute_closed";
 
 /**
  * One entry of the server-provided public activity log, already in the
@@ -128,6 +130,8 @@ export interface IssueActivityEntry {
   note: string | null;
   fromStatus?: IssueStatus | null;
   toStatus?: IssueStatus;
+  /** Public close outcome; present only for dispute_closed. */
+  outcome?: "dismissed" | "upheld" | "closed_verified";
 }
 
 /** The accepted responsible party; a pending offer is never public. */
@@ -148,6 +152,6 @@ export interface IssueDetailData extends Issue {
   nextAction: IssueNextAction | null;
   /** ISO time the Issue entered its current status (server-derived); null if unknown. Never computed here. */
   waitingSince: string | null;
-  /** `false` today only because dispute storage does not exist yet (DSH/PRG-148-4); read-only here. */
+  /** True while at least one dispute in the current resolution cycle remains open. */
   resolutionDisputed: boolean;
 }

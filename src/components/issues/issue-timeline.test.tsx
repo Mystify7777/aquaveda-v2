@@ -62,6 +62,28 @@ describe("IssueTimeline: renders the server's events", () => {
     expect(kinds).toEqual(["Status", "Status", "Responsibility", "Responsibility", "Status", "Responsibility"]);
   });
 
+
+  it("renders public dispute lifecycle events with a distinct text kind and outcome", () => {
+    const disputes: IssueActivityEntry[] = [
+      { id: "d:0", type: "resolution_disputed", timestamp: "2026-03-08T09:00:00.000Z", actor: null, note: null },
+      { id: "d:1", type: "dispute_closed", timestamp: "2026-03-09T09:00:00.000Z", actor: null, note: null, outcome: "dismissed" },
+      { id: "d:2", type: "dispute_closed", timestamp: "2026-03-10T09:00:00.000Z", actor: null, note: null, outcome: "upheld" },
+    ];
+    render(<IssueTimeline activity={disputes} />);
+    expect(items().map(titleOf)).toEqual([
+      "Resolution disputed",
+      "Dispute dismissed",
+      "Dispute upheld",
+    ]);
+    expect(items().map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "Resolution review",
+      "Resolution review",
+      "Resolution review",
+    ]);
+    expect(items()[0]).not.toHaveTextContent("by ");
+    expect(items()[0]).not.toHaveTextContent(/reason/i);
+  });
+
   it("shows date and time (UTC) and a machine-readable datetime for each event", () => {
     render(<IssueTimeline activity={FULL} />);
     const t = items()[1].querySelector("time")!;

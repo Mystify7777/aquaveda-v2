@@ -24,10 +24,10 @@ export async function startIssueHttpApp() {
   await new Promise((resolve) => server.listen(0, resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  function request(method, path, { body, token } = {}) {
+  function request(method, path, { body, token, headers: extraHeaders } = {}) {
     return new Promise((resolve, reject) => {
       const bodyStr = body !== undefined ? JSON.stringify(body) : undefined;
-      const headers = {};
+      const headers = { ...extraHeaders };
       if (bodyStr !== undefined) {
         headers["Content-Type"] = "application/json";
         headers["Content-Length"] = Buffer.byteLength(bodyStr);
@@ -94,7 +94,7 @@ export function keysDeep(value, out = new Set()) {
   return out;
 }
 
-export const PRIVATE_KEYS = ["remediation", "remediationHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
+export const PRIVATE_KEYS = ["remediation", "remediationHistory", "disputeHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
 
 export function assertNoPrivateKeys(assert, json, allow = []) {
   const keys = keysDeep(json);

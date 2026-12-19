@@ -138,6 +138,51 @@ const issueDispositionHistoryEntrySchema = new Schema(
   { _id: false },
 );
 
+const disputeHistoryEntrySchema = new Schema(
+  {
+    type: {
+      type: String,
+      enum: ["raised", "dismissed", "upheld", "closed_verified"],
+      required: true,
+    },
+    disputeId: { type: Schema.Types.ObjectId, required: true },
+    resolutionRef: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: { validator: Number.isInteger, message: "resolutionRef must be an integer" },
+    },
+    actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    timestamp: { type: Date, required: true },
+    note: {
+      type: String,
+      maxlength: NOTE_MAX_LENGTH,
+      required() { return this.type === "raised" || this.type === "dismissed"; },
+      validate: {
+        validator(value) {
+          return this.type === "raised" || this.type === "dismissed"
+            ? typeof value === "string" && value.trim().length > 0
+            : value === undefined;
+        },
+        message: "Only raised/dismissed dispute events may carry a non-empty note",
+      },
+    },
+    basis: {
+      type: String,
+      enum: ["merit", "abuse"],
+      required() { return this.type === "dismissed"; },
+      validate: {
+        validator(value) {
+          return this.type === "dismissed"
+            ? value === "merit" || value === "abuse"
+            : value === undefined;
+        },
+        message: "Only dismissed dispute events may carry a basis",
+      },
+    },
+  },
+  { _id: false },
+);
 const remediationEventSchema = new Schema(
   {
     type: { type: String, enum: REMEDIATION_EVENT_TYPES, required: true },
@@ -303,6 +348,11 @@ const issueSchema = new Schema(
       type: [remediationEventSchema],
       default: [],
     },
+    // ADR-0008 §5: append-only dispute events; absence preserves legacy documents.
+    disputeHistory: {
+      type: [disputeHistoryEntrySchema],
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -315,6 +365,7 @@ const issueSchema = new Schema(
       transform(_doc, ret) {
         delete ret.remediation;
         delete ret.remediationHistory;
+        delete ret.disputeHistory;
         return ret;
       },
     },

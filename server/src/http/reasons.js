@@ -26,6 +26,10 @@ const REASONS = [
   "APPEAL_NOT_OPEN",
   "ACTOR_NOT_ACTIVE_ADMIN",
   "ACCOUNT_STATE_NOT_SUPPORTED",
+  // ADR-0008 (#198): dispute lifecycle constraints safe to return to the actor.
+  "DISPUTE_RESOLVER_CANNOT_RAISE",
+  "DISPUTE_ALREADY_OPEN",
+  "DISPUTE_CAP_REACHED",
 ];
 const ALLOWED = new Set(REASONS);
 

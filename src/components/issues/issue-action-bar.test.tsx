@@ -8,22 +8,26 @@ vi.mock("@/lib/api/identity", () => ({ searchUsersForExpert: vi.fn() }));
 vi.mock("@/lib/api/issue-workflow", () => ({
   getIssueWorkflow: vi.fn(),
   executeIssueAction: vi.fn(),
+  raiseIssueDispute: vi.fn(),
+  dismissIssueDispute: vi.fn(),
 }));
 
 import { ApiError, type ApiErrorKind } from "@/lib/api/client";
-import { executeIssueAction, getIssueWorkflow } from "@/lib/api/issue-workflow";
+import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute } from "@/lib/api/issue-workflow";
 import { searchUsersForExpert } from "@/lib/api/identity";
 import { ACTION_SPECS, WORKFLOW_ACTIONS } from "@/lib/issues/issue-actions";
 import { IssueActionBar } from "./issue-action-bar";
 
 const getWf = vi.mocked(getIssueWorkflow);
 const exec = vi.mocked(executeIssueAction);
+const raise = vi.mocked(raiseIssueDispute);
+const dismiss = vi.mocked(dismissIssueDispute);
 const searchUsers = vi.mocked(searchUsersForExpert);
 
 function apiError(kind: ApiErrorKind, status: number, code: string) {
   return new ApiError("RAW BACKEND TEXT", kind, status || undefined, code || undefined);
 }
-const wf = (...actions: string[]) => ({ actions });
+const wf = (...actions: string[]) => ({ actions, disputes: [] });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -197,7 +201,7 @@ describe("IssueActionBar — mutation", () => {
 
   it("no-input action submits directly and blocks duplicates", async () => {
     getWf.mockResolvedValue(wf("remediation.accept"));
-    let resolve!: (v: { issue: unknown; workflow: { actions: string[] } }) => void;
+    let resolve!: (v: { issue: unknown; workflow: { actions: string[]; disputes: never[] } }) => void;
     exec.mockReturnValue(new Promise((r) => (resolve = r)));
     render(<IssueActionBar issueId="i1" />);
     const user = userEvent.setup();
@@ -208,6 +212,92 @@ describe("IssueActionBar — mutation", () => {
     expect(button).toBeDisabled();
     resolve({ issue: {}, workflow: wf() });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+});
+
+
+describe("IssueActionBar — resolution disputes", () => {
+  it("shows the subordinate challenge action and required anonymity disclosure only when the server grants it", async () => {
+    getWf.mockResolvedValue(wf("resolution.dispute.raise"));
+    render(<IssueActionBar issueId="i1" />);
+    expect(await screen.findByRole("button", { name: "Challenge this resolution" })).toBeVisible();
+    expect(screen.getByText(/resolver will see the reason/i)).toBeVisible();
+    expect(screen.getByText(/anonymity is not guaranteed/i)).toBeVisible();
+  });
+
+  it("requires a reason before raising and adopts the returned private dispute projection", async () => {
+    getWf.mockResolvedValue(wf("resolution.dispute.raise"));
+    raise.mockResolvedValue({
+      issue: {},
+      workflow: {
+        actions: [],
+        disputes: [{
+          resolutionRef: 3,
+          raisedAt: "2026-12-01T00:00:00.000Z",
+          reason: "The leak remains active.",
+          outcome: null,
+          closedAt: null,
+        }],
+      },
+    });
+    render(<IssueActionBar issueId="i1" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Challenge this resolution" }));
+    await user.click(screen.getByRole("button", { name: "Submit challenge" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/reason is required/i);
+    expect(raise).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/reason for challenging/i), "The leak remains active.");
+    await user.click(screen.getByRole("button", { name: "Submit challenge" }));
+    await waitFor(() => expect(raise).toHaveBeenCalledWith("i1", "The leak remains active."));
+    expect(await screen.findByText("The leak remains active.")).toBeVisible();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("lets an eligible reviewer dismiss one open dispute with a required note", async () => {
+    getWf.mockResolvedValue({
+      actions: ["resolution.dispute.dismiss"],
+      disputes: [{
+        disputeId: "d000000000000000000000001",
+        resolutionRef: 3,
+        raisedAt: "2026-12-01T00:00:00.000Z",
+        reason: "The repair failed.",
+        outcome: null,
+        closedAt: null,
+        raisedBy: { _id: "u1", name: "Rita", role: "USER" },
+      }],
+    });
+    dismiss.mockResolvedValue({ issue: {}, workflow: wf() });
+    render(<IssueActionBar issueId="i1" />);
+    const user = userEvent.setup();
+    await screen.findByText("The repair failed.");
+    await user.click(screen.getByRole("button", { name: "Dismiss dispute" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/dismissal note is required/i);
+    await user.type(screen.getByLabelText(/dismissal note/i), "Evidence does not support it.");
+    await user.click(screen.getByRole("button", { name: "Dismiss dispute" }));
+    await waitFor(() => expect(dismiss).toHaveBeenCalledWith(
+      "i1",
+      "d000000000000000000000001",
+      "Evidence does not support it.",
+    ));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("resolver sees the reason but not disputant identity or a dismissal control", async () => {
+    getWf.mockResolvedValue({
+      actions: [],
+      disputes: [{
+        resolutionRef: 3,
+        raisedAt: "2026-12-01T00:00:00.000Z",
+        reason: "The repair failed.",
+        outcome: null,
+        closedAt: null,
+      }],
+    });
+    render(<IssueActionBar issueId="i1" />);
+    expect(await screen.findByText("The repair failed.")).toBeVisible();
+    expect(screen.queryByText("Raised by Rita")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss dispute" })).toBeNull();
   });
 });
 

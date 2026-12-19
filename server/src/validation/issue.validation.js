@@ -15,6 +15,7 @@ import {
   normalizeLocationLabel,
 } from "../domain/location-label.js";
 import { paginationQuerySchema } from "./shared/pagination.js";
+import { objectIdString } from "./shared/objectId.js";
 
 /**
  * Issue request-shape validation.
@@ -163,4 +164,10 @@ export const listIssuesQuerySchema = paginationQuerySchema.extend({
  */
 export const attentionQueueQuerySchema = paginationQuerySchema.extend({
   queue: z.enum(ATTENTION_QUEUES),
+});
+
+
+/** URL parameter shape for a dispute-specific operation. */
+export const issueDisputeIdParamSchema = z.object({
+  disputeId: objectIdString,
 });

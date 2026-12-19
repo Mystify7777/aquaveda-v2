@@ -21,11 +21,12 @@ const issue = (status, over = {}) => ({ status, statusHistory: [], ...over });
 const acts = (i, a) => evaluateWorkflowActions(i, a);
 
 describe("evaluateWorkflowActions: the action vocabulary", () => {
-  it("is exactly the fourteen operations that exist today, in a stable order", () => {
+  it("contains the implemented operations in a stable order", () => {
     assert.deepEqual([...WORKFLOW_ACTIONS], [
       "acknowledge", "remediation.grant", "remediation.withdraw", "remediation.revoke",
       "remediation.accept", "remediation.decline", "remediation.release",
       "remediation.start", "remediation.resolve", "resolution.verify", "resolution.fail",
+      "resolution.dispute.raise", "resolution.dispute.dismiss",
       "disposition.invalid", "disposition.duplicate", "disposition.withdraw",
     ]);
   });
@@ -39,6 +40,58 @@ describe("evaluateWorkflowActions: the action vocabulary", () => {
         }
       }
     }
+  });
+});
+
+
+describe("resolution dispute capabilities follow the current cycle", () => {
+  const resolvedBy = (resolver = "g1", disputeHistory = []) => issue("resolved", {
+    statusHistory: [
+      { fromStatus: null, toStatus: "open", actor: "r" },
+      { fromStatus: "open", toStatus: "acknowledged", actor: "e1" },
+      { fromStatus: "acknowledged", toStatus: "in_progress", actor: "g1" },
+      { fromStatus: "in_progress", toStatus: "resolved", actor: resolver },
+    ],
+    disputeHistory,
+  });
+  const raised = (disputeId, actor) => ({
+    type: "raised", disputeId, resolutionRef: 3, actor, timestamp: T, note: "reason",
+  });
+
+  it("any authenticated non-resolver may raise, including EXPERT/ADMIN, but resolver may not", () => {
+    for (const actor of [USER, EXPERT, ADMIN]) {
+      assert.ok(acts(resolvedBy(), actor).includes("resolution.dispute.raise"), actor.role);
+    }
+    assert.ok(!acts(resolvedBy("u1"), USER).includes("resolution.dispute.raise"));
+    assert.ok(!acts(resolvedBy(), null).includes("resolution.dispute.raise"));
+  });
+
+  it("a user with an open dispute cannot raise another; a different user can", () => {
+    const i = resolvedBy("g1", [raised("d1", "u1")]);
+    assert.ok(!acts(i, USER).includes("resolution.dispute.raise"));
+    assert.ok(acts(i, { id: "u2", role: "USER" }).includes("resolution.dispute.raise"));
+  });
+
+  it("EXPERT and ADMIN can dismiss a current-cycle dispute, but resolver cannot", () => {
+    const i = resolvedBy("g1", [raised("d1", "u1")]);
+    assert.ok(acts(i, EXPERT).includes("resolution.dispute.dismiss"));
+    assert.ok(acts(i, ADMIN).includes("resolution.dispute.dismiss"));
+    assert.ok(!acts(resolvedBy("e1", [raised("d1", "u1")]), EXPERT).includes("resolution.dispute.dismiss"));
+    assert.ok(!acts(i, USER).includes("resolution.dispute.dismiss"));
+  });
+
+  it("dismiss capability disappears when the dispute is closed or belongs to an old cycle", () => {
+    const closed = resolvedBy("g1", [
+      raised("d1", "u1"),
+      { type: "dismissed", disputeId: "d1", resolutionRef: 3, actor: "e1", timestamp: T, basis: "merit", note: "not supported" },
+    ]);
+    assert.ok(!acts(closed, EXPERT).includes("resolution.dispute.dismiss"));
+    const oldCycle = resolvedBy("g1", [raised("d1", "u1")]);
+    oldCycle.statusHistory.push(
+      { fromStatus: "resolved", toStatus: "in_progress", actor: "e1" },
+      { fromStatus: "in_progress", toStatus: "resolved", actor: "g1" },
+    );
+    assert.ok(!acts(oldCycle, EXPERT).includes("resolution.dispute.dismiss"));
   });
 });
 
