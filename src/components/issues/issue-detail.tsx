@@ -22,8 +22,9 @@ import { isProjectEligible } from "@/lib/issues/status";
  * DTO; nothing is derived or authorized here. Lifecycle/remediation controls
  * are the only interactive exception (#192): `IssueActionBar` is a client
  * island that renders exclusively from the viewer-specific `workflow.actions`
- * (ADR-0008 §11); this component never infers a capability. Progress-note and
- * dispute controls remain out of scope (later slices).
+ * (ADR-0008 §11); this component never infers a capability. The action bar
+ * also owns the viewer-authorized dispute controls; this component only
+ * renders the public progress and activity projections.
  */
 export function IssueDetail({ issue }: { issue: IssueDetailData }) {
   const position = toLatLng(issue.location);
