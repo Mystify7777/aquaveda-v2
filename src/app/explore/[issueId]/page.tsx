@@ -66,7 +66,7 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
     <Shell wide>
       <IssueDetail issue={issue}>
         <section aria-labelledby="discussion-heading" className="space-y-4 border-t pt-6">
-          <h2 id="discussion-heading" className="font-display text-xl font-semibold">
+          <h2 id="discussion-heading" className="font-display scroll-mt-20 text-xl font-semibold">
             Discussion
           </h2>
           <Suspense

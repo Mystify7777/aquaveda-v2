@@ -86,6 +86,7 @@ describe("/explore/[issueId]", () => {
     const { container } = render(await call());
     const heading = screen.getByRole("heading", { level: 2, name: "Discussion" });
     expect(heading).toHaveAttribute("id", "discussion-heading");
+    expect(heading.className).toContain("scroll-mt-20"); // anchor lands clear of the sticky h-14 navbar
     expect(screen.getByRole("region", { name: "Discussion" })).toHaveAttribute("aria-labelledby", "discussion-heading");
     const main = container.querySelector('[data-slot="issue-main"]')!;
     const rail = container.querySelector('[data-slot="issue-rail"]')!;

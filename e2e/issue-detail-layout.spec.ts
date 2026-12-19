@@ -57,7 +57,14 @@ for (const vp of VIEWPORTS) {
       await page.goto("/explore");
       await page.getByRole("link", { name: fixtures.issueTitle }).click();
       await expect(page).toHaveURL(/\/explore\/[0-9a-f]{24}$/);
-      await page.goto(`${page.url()}#discussion-heading`);
+      // The soft navigation commits the URL while loading.tsx is still showing; wait for the real page.
+      await expect(page.getByRole("heading", { level: 1, name: fixtures.issueTitle })).toBeVisible();
+      const issueUrl = page.url();
+
+      // A shared link is a cold document load, not a same-document hash change.
+      await page.goto("about:blank");
+      await page.goto(`${issueUrl}#discussion-heading`);
+      await expect(page.getByRole("heading", { level: 1, name: fixtures.issueTitle })).toBeVisible();
       await expect(page.getByRole("heading", { level: 2, name: "Discussion" })).toBeInViewport();
     });
   });
