@@ -54,7 +54,12 @@ export function deriveOpenDisputes(issue) {
     const disputeId = idOf(event?.disputeId);
     if (!disputeId) continue;
     if (event.type === "raised") {
-      open.set(disputeId, { ...event, disputeId });
+      // Mongoose subdocuments expose schema fields through getters, but object
+      // spread copies their internal state rather than those fields. Convert
+      // before retaining the event so actor/resolutionRef remain available to
+      // service authorization and per-cycle filtering.
+      const plainEvent = typeof event.toObject === "function" ? event.toObject() : event;
+      open.set(disputeId, { ...plainEvent, disputeId });
     } else if (CLOSING_TYPES.has(event.type)) {
       open.delete(disputeId);
     }
