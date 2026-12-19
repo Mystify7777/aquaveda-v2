@@ -128,3 +128,76 @@ describe("IssueDetail lifecycle slot (#329)", () => {
     },
   );
 });
+
+describe("IssueDetail responsive composition (#330)", () => {
+  const renderWithDiscussion = (over = {}) =>
+    render(
+      <IssueDetail issue={makeIssueDetail({ nextAction: "work_in_progress", status: "in_progress", ...over })}>
+        <section aria-labelledby="discussion-heading">
+          <h2 id="discussion-heading">Discussion</h2>
+        </section>
+      </IssueDetail>,
+    );
+
+  it("DOM order is the reading/focus order: header → stepper → state → actions → report → trail → discussion", () => {
+    renderWithDiscussion();
+    const order = [
+      screen.getByRole("heading", { level: 1 }),
+      screen.getByRole("list", { name: "Issue lifecycle" }),
+      screen.getByRole("region", { name: "Progress" }),
+      screen.getByTestId("issue-action-bar"),
+      screen.getByText(/Line one/),
+      screen.getByRole("region", { name: "Timeline" }),
+      screen.getByRole("heading", { level: 2, name: "Discussion" }),
+    ];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(before(order[i], order[i + 1]), `element ${i} should precede element ${i + 1}`).toBe(true);
+    }
+  });
+
+  it("two-column grid at lg: header/stepper span both columns, a 22rem static rail holds state + actions, main holds the rest", () => {
+    const { container } = renderWithDiscussion();
+    const article = container.querySelector("article")!;
+    expect(article.className).toContain("lg:grid-cols-[minmax(0,1fr)_22rem]");
+
+    const rail = container.querySelector('[data-slot="issue-rail"]')!;
+    const main = container.querySelector('[data-slot="issue-main"]')!;
+    expect(rail.className).toContain("lg:col-start-2");
+    expect(main.className).toContain("lg:col-start-1");
+    expect(rail.contains(screen.getByRole("region", { name: "Progress" }))).toBe(true);
+    expect(rail.contains(screen.getByTestId("issue-action-bar"))).toBe(true);
+    expect(main.contains(screen.getByRole("region", { name: "Timeline" }))).toBe(true);
+    expect(main.contains(screen.getByRole("heading", { level: 2, name: "Discussion" }))).toBe(true);
+    expect(rail.contains(screen.getByText(/Line one/))).toBe(false);
+    // rail precedes main in the DOM: grid placement does not reorder keyboard/reading order
+    expect(before(rail, main)).toBe(true);
+    // header + stepper share one full-width block ahead of both columns
+    const top = screen.getByRole("heading", { level: 1 }).closest("div")!;
+    expect(top.className).toContain("lg:col-span-2");
+    expect(top.contains(screen.getByRole("list", { name: "Issue lifecycle" }))).toBe(true);
+  });
+
+  it("single set of component instances: no mobile/desktop twin trees", () => {
+    renderWithDiscussion();
+    expect(screen.getAllByTestId("issue-action-bar")).toHaveLength(1);
+    expect(screen.getAllByRole("region", { name: "Progress" })).toHaveLength(1);
+    expect(screen.getAllByRole("list", { name: "Issue lifecycle" })).toHaveLength(1);
+    expect(screen.getAllByRole("region", { name: "Timeline" })).toHaveLength(1);
+  });
+
+  it("static rail: nothing from the action bar up to the article can clip, scroll, pin or cap height", () => {
+    const { container } = renderWithDiscussion();
+    const forbidden = /(^|[\s:])(sticky|fixed|absolute|overflow-\S+|max-h-\S+|h-screen|h-dvh)(\s|$)/;
+    let node: HTMLElement | null = screen.getByTestId("issue-action-bar");
+    while (node && node !== container.parentElement) {
+      expect(node.className, `${node.tagName}.${node.className}`).not.toMatch(forbidden);
+      node = node.parentElement;
+    }
+    expect(container.innerHTML).not.toMatch(/sticky/);
+  });
+
+  it("renders without children (the page owns Discussion)", () => {
+    render(<IssueDetail issue={makeIssueDetail()} />);
+    expect(screen.queryByRole("heading", { level: 2, name: "Discussion" })).not.toBeInTheDocument();
+  });
+});

@@ -18,11 +18,17 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/issues/issue-map-loader", () => ({
   IssueMapLoader: ({ label }: { label: string }) => <div role="region" aria-label={label} />,
 }));
-vi.mock("@/components/comments/comment-thread", () => ({
-  CommentThread: ({ refType, refId }: { refType: string; refId: string }) => (
-    <div data-testid="thread">{`${refType}:${refId}`}</div>
-  ),
-}));
+// `suspendThread` models the async Server Component still streaming: the boundary must show its fallback.
+let suspendThread = false;
+vi.mock("@/components/comments/comment-thread", async () => {
+  const { use } = await import("react");
+  return {
+    CommentThread: ({ refType, refId }: { refType: string; refId: string }) => {
+      if (suspendThread) use(new Promise<never>(() => {}));
+      return <div data-testid="thread">{`${refType}:${refId}`}</div>;
+    },
+  };
+});
 vi.mock("@/components/comments/discussion-actions", () => ({
   DiscussionComposer: ({ refType, refId }: { refType: string; refId: string }) => (
     <div data-testid="composer">{`${refType}:${refId}`}</div>
@@ -35,6 +41,7 @@ const call = (id = "i1") => IssuePage({ params: Promise.resolve({ issueId: id })
 describe("/explore/[issueId]", () => {
   beforeEach(() => {
     mockGetIssue.mockReset();
+    suspendThread = false;
   });
 
   it("anonymous: renders the public issue detail with a way back", async () => {
@@ -72,6 +79,43 @@ describe("/explore/[issueId]", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Discussion" })).toBeInTheDocument();
     expect(screen.getByTestId("thread")).toHaveTextContent("ISSUE:i1");
     expect(screen.getByTestId("composer")).toHaveTextContent("ISSUE:i1");
+  });
+
+  it("Discussion sits in the main column after the activity trail, keeps its anchor, thread before composer (#330)", async () => {
+    mockGetIssue.mockResolvedValue(ISSUE);
+    const { container } = render(await call());
+    const heading = screen.getByRole("heading", { level: 2, name: "Discussion" });
+    expect(heading).toHaveAttribute("id", "discussion-heading");
+    expect(screen.getByRole("region", { name: "Discussion" })).toHaveAttribute("aria-labelledby", "discussion-heading");
+    const main = container.querySelector('[data-slot="issue-main"]')!;
+    const rail = container.querySelector('[data-slot="issue-rail"]')!;
+    expect(main.contains(heading)).toBe(true);
+    expect(rail.contains(heading)).toBe(false);
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByRole("region", { name: "Timeline" }), heading)).toBe(true);
+    expect(follows(screen.getByTestId("thread"), screen.getByTestId("composer"))).toBe(true);
+    expect(document.getElementById("discussion-heading")).toBe(heading); // deep link target
+  });
+
+  it("wide shell for the detail (max-w-6xl); error states keep the narrow reading width", async () => {
+    mockGetIssue.mockResolvedValue(ISSUE);
+    const { container, unmount } = render(await call());
+    expect(container.firstElementChild!.className).toContain("max-w-6xl");
+    unmount();
+    mockGetIssue.mockRejectedValue(new ApiError("down", "network"));
+    const failed = render(await call());
+    expect(failed.container.firstElementChild!.className).toContain("max-w-2xl");
+  });
+
+  it("Suspense: a streaming thread shows the loading fallback while the report and composer are already rendered", async () => {
+    suspendThread = true;
+    mockGetIssue.mockResolvedValue(ISSUE);
+    render(await call());
+    expect(screen.getByText("Loading comments...")).toBeInTheDocument();
+    expect(screen.queryByTestId("thread")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Burst pipe" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Discussion" })).toBeInTheDocument();
+    expect(screen.getByTestId("composer")).toBeInTheDocument();
   });
 
   it("404 -> notFound()", async () => {
