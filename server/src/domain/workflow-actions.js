@@ -24,7 +24,7 @@ import {
  * notes: for example `remediation.grant` is available to an EXPERT while no
  * grant exists, and which grantee is chosen (including the self-grant policy)
  * is decided when the operation runs. Only the operations that exist today are
- * listed; progress notes and disputes add theirs in their own slices.
+ * listed; each capability must be added here alongside its service and UI slice.
  */
 
 export const WORKFLOW_ACTIONS = Object.freeze([
