@@ -42,7 +42,8 @@ describe("IssueWorkflow ↔ recorded real payloads", () => {
 
   it.each(recorded.map((r) => [r.scenario, r] as const))("%s: exact shape", (_name, r) => {
     const w = r.workflow;
-    expect(keys(w)).toEqual(["actions", "assignee", "events", "pending", "state"]);
+    expect(keys(w)).toEqual(["actions", "assignee", "disputes", "events", "pending", "state"]);
+    expect(Array.isArray(w.disputes)).toBe(true);
     expect(Object.keys(STATES)).toContain(w.state);
     expect(Array.isArray(w.actions) && (w.actions as unknown[]).every((a) => typeof a === "string")).toBe(true);
 
