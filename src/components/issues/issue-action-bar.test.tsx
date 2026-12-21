@@ -224,6 +224,13 @@ describe("IssueActionBar — resolution disputes", () => {
     expect(screen.getByText(/anonymity is not guaranteed/i)).toBeVisible();
   });
 
+  it("does not show a lifecycle-only hint when the viewer has a dispute action", async () => {
+    getWf.mockResolvedValue(wf("resolution.dispute.raise"));
+    render(<IssueActionBar issueId="i1" nextAction="awaiting_verification" />);
+    expect(await screen.findByRole("button", { name: "Challenge this resolution" })).toBeVisible();
+    expect(screen.queryByText(/only an expert other than the resolver/i)).toBeNull();
+  });
+
   it("requires a reason before raising and adopts the returned private dispute projection", async () => {
     getWf.mockResolvedValue(wf("resolution.dispute.raise"));
     raise.mockResolvedValue({
