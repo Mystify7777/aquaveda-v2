@@ -229,7 +229,7 @@ describe("IssueActionBar — resolution disputes", () => {
     raise.mockResolvedValue({
       issue: {},
       workflow: {
-        actions: [],
+        ...wf(),
         disputes: [{
           resolutionRef: 3,
           raisedAt: "2026-12-01T00:00:00.000Z",
