@@ -94,7 +94,10 @@ issueRouter.get("/:issueId/recommendations", async (req, res) => {
 
 issueRouter.get("/:issueId/workflow", async (req, res) => {
   try {
-    sendSuccess(res, await getIssueWorkflowDTO(req.actorContext, req.params.issueId), "Issue workflow retrieved");
+    const workflow = await getIssueWorkflowDTO(req.actorContext, req.params.issueId);
+    // Viewer-specific remediation and dispute data must never enter a shared cache.
+    res.set("Cache-Control", "private, no-store");
+    sendSuccess(res, workflow, "Issue workflow retrieved");
   } catch (err) {
     sendError(res, err);
   }
