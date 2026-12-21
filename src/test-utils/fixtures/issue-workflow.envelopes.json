@@ -31,11 +31,11 @@
             "note": "Please take this one."
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.accept",
           "remediation.decline"
-        ],
-        "disputes": []
+        ]
       }
     },
     {
@@ -48,8 +48,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": [],
-        "disputes": []
+        "disputes": [],
+        "actions": []
       }
     },
     {
@@ -62,8 +62,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": [],
-        "disputes": []
+        "disputes": [],
+        "actions": []
       }
     },
     {
@@ -96,10 +96,10 @@
             "note": "Please take this one."
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.withdraw"
-        ],
-        "disputes": []
+        ]
       }
     },
     {
@@ -133,11 +133,11 @@
             "timestamp": "2026-03-08T10:00:00.000Z"
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.release",
           "remediation.resolve"
-        ],
-        "disputes": []
+        ]
       }
     },
     {
@@ -157,8 +157,8 @@
         },
         "pending": null,
         "events": [],
-        "actions": [],
-        "disputes": []
+        "disputes": [],
+        "actions": []
       }
     },
     {
@@ -171,8 +171,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": [],
-        "disputes": []
+        "disputes": [],
+        "actions": []
       }
     },
     {
@@ -185,10 +185,10 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": [
           "remediation.grant"
-        ],
-        "disputes": []
+        ]
       }
     },
     {
@@ -201,8 +201,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": [],
-        "disputes": []
+        "disputes": [],
+        "actions": []
       }
     }
   ]
