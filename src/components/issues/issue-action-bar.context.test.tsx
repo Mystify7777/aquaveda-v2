@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/api/identity", () => ({ searchUsersForExpert: vi.fn() }));
-vi.mock("@/lib/api/issue-workflow", () => ({ getIssueWorkflow: vi.fn(), executeIssueAction: vi.fn() }));
+vi.mock("@/lib/api/issue-workflow", () => ({
+  getIssueWorkflow: vi.fn(),
+  executeIssueAction: vi.fn(),
+  raiseIssueDispute: vi.fn(),
+  dismissIssueDispute: vi.fn(),
+}));
 
 import { ApiError, type ApiErrorKind } from "@/lib/api/client";
 import { executeIssueAction, getIssueWorkflow, type IssueWorkflow } from "@/lib/api/issue-workflow";
@@ -28,7 +33,7 @@ const rec = (scenario: string): Recorded => {
 };
 const apiError = (kind: ApiErrorKind, status: number, code: string) =>
   new ApiError("RAW BACKEND TEXT", kind, status || undefined, code || undefined);
-const wf = (...actions: string[]): IssueWorkflow => ({ state: "unassigned", assignee: null, pending: null, events: [], actions });
+const wf = (...actions: string[]): IssueWorkflow => ({ state: "unassigned", assignee: null, pending: null, events: [], disputes: [], actions });
 const deferred = <T,>() => {
   let resolve!: (v: T) => void;
   const promise = new Promise<T>((r) => (resolve = r));
