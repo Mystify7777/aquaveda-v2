@@ -34,7 +34,8 @@
         "actions": [
           "remediation.accept",
           "remediation.decline"
-        ]
+        ],
+        "disputes": []
       }
     },
     {
@@ -47,7 +48,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": []
+        "actions": [],
+        "disputes": []
       }
     },
     {
@@ -60,7 +62,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": []
+        "actions": [],
+        "disputes": []
       }
     },
     {
@@ -95,7 +98,8 @@
         ],
         "actions": [
           "remediation.withdraw"
-        ]
+        ],
+        "disputes": []
       }
     },
     {
@@ -132,7 +136,8 @@
         "actions": [
           "remediation.release",
           "remediation.resolve"
-        ]
+        ],
+        "disputes": []
       }
     },
     {
@@ -152,7 +157,8 @@
         },
         "pending": null,
         "events": [],
-        "actions": []
+        "actions": [],
+        "disputes": []
       }
     },
     {
@@ -165,7 +171,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": []
+        "actions": [],
+        "disputes": []
       }
     },
     {
@@ -180,7 +187,8 @@
         "events": [],
         "actions": [
           "remediation.grant"
-        ]
+        ],
+        "disputes": []
       }
     },
     {
@@ -193,7 +201,8 @@
         "assignee": null,
         "pending": null,
         "events": [],
-        "actions": []
+        "actions": [],
+        "disputes": []
       }
     }
   ]
