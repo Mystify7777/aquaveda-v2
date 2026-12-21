@@ -303,6 +303,9 @@ describe("failure envelope `reason` allowlist", () => {
       "APPEAL_ALREADY_OPEN",
       "APPEAL_LIMIT_REACHED",
       "APPEAL_NOT_OPEN",
+      "DISPUTE_ALREADY_OPEN",
+      "DISPUTE_CAP_REACHED",
+      "DISPUTE_RESOLVER_CANNOT_RAISE",
       "GRANT_ALREADY_ACCEPTED",
       "GRANT_EXISTS",
       "GRANT_NOT_ACCEPTED",
@@ -311,9 +314,6 @@ describe("failure envelope `reason` allowlist", () => {
       "SELF_GRANT_NOT_PERMITTED",
       "SELF_TARGET_PROHIBITED",
       "SUSPENSION_ENDED",
-      "DISPUTE_RESOLVER_CANNOT_RAISE",
-      "DISPUTE_ALREADY_OPEN",
-      "DISPUTE_CAP_REACHED",
     ]);
     assert.ok(Object.isFrozen(CLIENT_SAFE_REASONS));
     assert.throws(() => CLIENT_SAFE_REASONS.push("INJECTED"), TypeError);
