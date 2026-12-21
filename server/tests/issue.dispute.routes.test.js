@@ -64,7 +64,7 @@ describe("POST /:issueId/disputes", () => {
     assert.equal(anonymous.status, 401);
 
     const missing = await post(issue._id, "/disputes", w.other, {}, "198.51.100.11");
-    assert.equal(missing.status, 422);
+    assert.equal(missing.status, 400);
     assert.equal(missing.json.code, "VALIDATION_FAILED");
   });
 
@@ -103,11 +103,11 @@ describe("POST /:issueId/disputes/:disputeId/dismiss", () => {
     const disputeId = reviewer.json.data.disputes[0].disputeId;
 
     const malformed = await post(issue._id, "/disputes/not-an-id/dismiss", w.expert1, { note: "note" });
-    assert.equal(malformed.status, 422);
+    assert.equal(malformed.status, 400);
     const user = await post(issue._id, `/disputes/${disputeId}/dismiss`, w.other, { note: "no" });
     assert.equal(user.status, 403);
     const missing = await post(issue._id, `/disputes/${disputeId}/dismiss`, w.expert1, {});
-    assert.equal(missing.status, 422);
+    assert.equal(missing.status, 400);
   });
 });
 
