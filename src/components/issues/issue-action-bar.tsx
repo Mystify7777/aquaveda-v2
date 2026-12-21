@@ -6,9 +6,11 @@ import { useId, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ExpertUserPicker } from "@/components/issues/expert-user-picker";
 import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute, type IssueWorkflow } from "@/lib/api/issue-workflow";
+import type { IssueNextAction } from "@/lib/api/types/issue";
 import { useApiResource } from "@/lib/api/use-api-resource";
 import {
   ACTION_SPECS,
@@ -19,6 +21,7 @@ import {
   type ActionInput,
   type WorkflowAction,
 } from "@/lib/issues/issue-actions";
+import { pendingOfferText, unavailableActionHint } from "@/lib/issues/workflow-context";
 
 function ActionForm({
   action,
@@ -305,19 +308,39 @@ function DisputePanel({
   );
 }
 
-export function IssueActionBar({ issueId }: { issueId: string }) {
+/**
+ * Capability panel. Buttons come ONLY from the viewer-specific
+ * `workflow.actions`; nothing here reads a role, an identity or the Issue's
+ * status to decide a control (ADR-0008 §11).
+ *
+ * `nextAction` (public, identical for every viewer) and `updatedAt` come from
+ * the Issue the page already loaded: `nextAction` keys the "why no actions"
+ * hint; `updatedAt` re-reads capabilities when the server data changed
+ * (e.g. after `router.refresh()` or navigation back). Both are optional.
+ */
+export function IssueActionBar({
+  issueId,
+  nextAction = null,
+  updatedAt = "",
+}: {
+  issueId: string;
+  nextAction?: IssueNextAction | null;
+  updatedAt?: string;
+}) {
   const router = useRouter();
-  // `scope` identifies one authoritative read. Bumping the epoch re-reads /workflow
-  // (new useApiResource key) and implicitly invalidates anything adopted earlier.
+  // `scope` = one generation of authoritative state: it changes only on `reload()` (a stale-capability
+  // failure), which discards anything adopted earlier. `readKey` also changes when the Issue data
+  // changed (`updatedAt`) and drives the /workflow read.
   const [epoch, setEpoch] = useState(0);
   const epochRef = useRef(0);
   const scopeOf = (n: number) => `${issueId}:${n}`;
   const scope = scopeOf(epoch);
+  const readKey = `${scope}:${updatedAt}`;
   const { resource } = useApiResource(
     (signal) => getIssueWorkflow(issueId, { signal }),
-    `issue-workflow:${scope}`,
+    `issue-workflow:${readKey}`,
   );
-  const [adopted, setAdopted] = useState<{ scope: string; workflow: IssueWorkflow } | null>(null);
+  const [adopted, setAdopted] = useState<{ scope: string; readKey: string; workflow: IssueWorkflow } | null>(null);
   const [notice, setNotice] = useState<{ scope: string; text: string } | null>(null);
   const [activeId, setActiveId] = useState<WorkflowAction | null>(null);
   const [pendingId, setPendingId] = useState<WorkflowAction | null>(null);
@@ -330,8 +353,12 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
     setEpoch(epochRef.current);
   };
 
-  const workflow =
-    adopted?.scope === scope ? adopted.workflow : resource.status === "success" ? resource.data : null;
+  // A mutation result is newer than a read of the SAME key, but older than a read made for LATER Issue
+  // data. So: adopted wins until a read for a different key lands, then the read is authoritative.
+  const adoptedHere = adopted?.scope === scope ? adopted : null;
+  const read = resource.status === "success" ? resource.data : null;
+  const useAdopted = adoptedHere !== null && (adoptedHere.readKey === readKey || read === null);
+  const workflow = useAdopted ? adoptedHere.workflow : read;
 
   // Server order preserved; unknown identifiers dropped; duplicates collapsed.
   const actions: WorkflowAction[] = workflow ? [...new Set(workflow.actions.filter(isKnownAction))] : [];
@@ -339,6 +366,14 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
   const active = activeId && actions.includes(activeId) ? activeId : null;
   // The explanation for a stale-capability reload is shown only once that re-read has landed.
   const shownMessage = message ?? (workflow && notice?.scope === scope ? notice.text : null);
+  // Context lines. The offer line requires the server to list `remediation.accept`. The "why no actions"
+  // hint needs a settled read (never an adopted mutation result, whose Issue data may still be refreshing).
+  const offerLine = workflow && actions.includes("remediation.accept") ? pendingOfferText(workflow.pending) : null;
+  const disputeVisible = Boolean(workflow) && (
+    workflow.actions.some((action) => action === "resolution.dispute.raise" || action === "resolution.dispute.dismiss") ||
+    (workflow.disputes?.length ?? 0) > 0
+  );
+  const hint = !useAdopted && workflow && actions.length === 0 && !disputeVisible ? unavailableActionHint(nextAction) : null;
 
   async function run(action: WorkflowAction, input: ActionInput) {
     if (inFlight.current) return;
@@ -348,7 +383,7 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
     setMessage(null);
     try {
       const result = await executeIssueAction(issueId, action, input);
-      setAdopted({ scope: scopeOf(epochRef.current), workflow: result.workflow });
+      setAdopted({ scope: scopeOf(epochRef.current), readKey, workflow: result.workflow });
       setActiveId(null);
       setMessage(`${ACTION_SPECS[action].label}: done.`);
       router.refresh();
@@ -380,7 +415,14 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
   }
 
   if (!workflow) {
-    if (resource.status !== "error") return null; // loading
+    if (resource.status !== "error") {
+      // Loading: reserve the panel's footprint (no controls, nothing announced) so the rail does not jump.
+      return (
+        <div aria-hidden="true" data-slot="issue-actions-skeleton" className="rounded-lg border p-4">
+          <Skeleton className="h-9 w-40" />
+        </div>
+      );
+    }
     const denied = resource.error.status === 401 || resource.error.status === 403;
     if (denied) return null; // anonymous / not permitted: no controls
     return (
@@ -393,14 +435,23 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
     );
   }
 
-  const disputeVisible = workflow.actions.some((action) => action === "resolution.dispute.raise" || action === "resolution.dispute.dismiss") || (workflow.disputes?.length ?? 0) > 0;
-  if (actions.length === 0 && !disputeVisible && !shownMessage && !failure) return null;
+  if (actions.length === 0 && !disputeVisible && !shownMessage && !failure && !hint) return null;
 
   return (
     <section aria-label="Issue actions" className="rounded-lg border p-4">
       {shownMessage && (
         <p role="status" className="mb-3 text-sm">
           {shownMessage}
+        </p>
+      )}
+      {offerLine && (
+        <p data-slot="pending-offer" className="mb-3 text-sm">
+          {offerLine}
+        </p>
+      )}
+      {hint && (
+        <p data-slot="actions-hint" className="text-muted-foreground text-sm">
+          {hint}
         </p>
       )}
       {actions.length > 0 && (
@@ -439,7 +490,7 @@ export function IssueActionBar({ issueId }: { issueId: string }) {
         issueId={issueId}
         workflow={workflow}
         busy={pendingId !== null}
-        onWorkflowUpdated={(nextWorkflow) => setAdopted({ scope: scopeOf(epochRef.current), workflow: nextWorkflow })}
+        onWorkflowUpdated={(nextWorkflow) => setAdopted({ scope: scopeOf(epochRef.current), readKey, workflow: nextWorkflow })}
         onReload={reload}
         onRefresh={() => router.refresh()}
       />

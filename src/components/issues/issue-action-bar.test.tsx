@@ -13,7 +13,7 @@ vi.mock("@/lib/api/issue-workflow", () => ({
 }));
 
 import { ApiError, type ApiErrorKind } from "@/lib/api/client";
-import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute } from "@/lib/api/issue-workflow";
+import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute, type IssueActionResult, type IssueWorkflow } from "@/lib/api/issue-workflow";
 import { searchUsersForExpert } from "@/lib/api/identity";
 import { ACTION_SPECS, WORKFLOW_ACTIONS } from "@/lib/issues/issue-actions";
 import { IssueActionBar } from "./issue-action-bar";
@@ -27,7 +27,7 @@ const searchUsers = vi.mocked(searchUsersForExpert);
 function apiError(kind: ApiErrorKind, status: number, code: string) {
   return new ApiError("RAW BACKEND TEXT", kind, status || undefined, code || undefined);
 }
-const wf = (...actions: string[]) => ({ actions, disputes: [] });
+const wf = (...actions: string[]): IssueWorkflow => ({ state: "unassigned", assignee: null, pending: null, events: [], disputes: [], actions });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -201,7 +201,7 @@ describe("IssueActionBar — mutation", () => {
 
   it("no-input action submits directly and blocks duplicates", async () => {
     getWf.mockResolvedValue(wf("remediation.accept"));
-    let resolve!: (v: { issue: unknown; workflow: { actions: string[]; disputes: never[] } }) => void;
+    let resolve!: (v: IssueActionResult) => void;
     exec.mockReturnValue(new Promise((r) => (resolve = r)));
     render(<IssueActionBar issueId="i1" />);
     const user = userEvent.setup();
@@ -214,7 +214,6 @@ describe("IssueActionBar — mutation", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 });
-
 
 describe("IssueActionBar — resolution disputes", () => {
   it("shows the subordinate challenge action and required anonymity disclosure only when the server grants it", async () => {
@@ -256,7 +255,7 @@ describe("IssueActionBar — resolution disputes", () => {
 
   it("lets an eligible reviewer dismiss one open dispute with a required note", async () => {
     getWf.mockResolvedValue({
-      actions: ["resolution.dispute.dismiss"],
+      ...wf("resolution.dispute.dismiss"),
       disputes: [{
         disputeId: "d000000000000000000000001",
         resolutionRef: 3,
@@ -285,7 +284,7 @@ describe("IssueActionBar — resolution disputes", () => {
 
   it("resolver sees the reason but not disputant identity or a dismissal control", async () => {
     getWf.mockResolvedValue({
-      actions: [],
+      ...wf(),
       disputes: [{
         resolutionRef: 3,
         raisedAt: "2026-12-01T00:00:00.000Z",
@@ -300,6 +299,7 @@ describe("IssueActionBar — resolution disputes", () => {
     expect(screen.queryByRole("button", { name: "Dismiss dispute" })).toBeNull();
   });
 });
+
 
 describe("IssueActionBar — failures", () => {
   async function submitAcknowledge(reread?: ReturnType<typeof wf>) {

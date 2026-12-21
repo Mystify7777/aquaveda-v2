@@ -8,6 +8,47 @@ import {
   type WorkflowAction,
 } from "@/lib/issues/issue-actions";
 
+/**
+ * `GET /api/v1/issues/:id/workflow` (`data`), viewer-specific. Mirrors
+ * `toWorkflowDTO` (server/src/services/issue.dto.js) exactly; no field here is
+ * added or derived by the frontend. Verified against payloads recorded from the
+ * real server code (`src/test-utils/fixtures/issue-workflow.envelopes.json`).
+ *
+ * Privacy is the SERVER's: `state`, `pending` and `events` are already filtered
+ * for this viewer (ADR-0007 §7). A viewer who may not see a pending grant gets
+ * `state: "unassigned"` and `pending: null`, indistinguishable from no grant.
+ * The frontend renders what is present and never infers what is absent.
+ *
+ * `actions` is the exclusive authority for rendering controls (ADR-0008 §11).
+ * It stays `string[]`: the server may list identifiers this client does not
+ * know yet, which the action bar drops (`isKnownAction`).
+ */
+export type ResponsibilityState = "unassigned" | "pending" | "accepted";
+
+export interface WorkflowAssignee {
+  actor: PublicActor | null;
+  acceptedAt: string;
+}
+
+export interface WorkflowPending {
+  /** The offered grantee. */
+  actor: PublicActor | null;
+  /** Who offered it (the server's `grantedBy`). */
+  grantor: PublicActor | null;
+  grantedAt: string;
+}
+
+export type RemediationEventType = "granted" | "accepted" | "declined" | "released" | "withdrawn" | "revoked";
+
+/**
+ * Events the viewer may see. `actor`/`grantee` are user ID STRINGS here (not
+ * actor objects). A participant's view of `withdrawn`/`revoked` carries only
+ * the performer's role (never identity or note).
+ */
+export type WorkflowEvent =
+  | { type: RemediationEventType; actor: string | null; grantee: string | null; timestamp: string; note?: string }
+  | { type: "withdrawn" | "revoked"; performerRole: "EXPERT" | "ADMIN"; timestamp: string };
+
 export type IssueDisputeOutcome = "dismissed" | "upheld" | "closed_verified";
 
 export interface IssueDisputeView {
@@ -23,11 +64,13 @@ export interface IssueDisputeView {
   raisedBy?: PublicActor | null;
 }
 
-/** Viewer-specific workflow data; dispute records are already privacy-filtered by the server. */
 export interface IssueWorkflow {
-  actions: string[];
+  state: ResponsibilityState;
+  assignee: WorkflowAssignee | null;
+  pending: WorkflowPending | null;
+  events: WorkflowEvent[];
   disputes: IssueDisputeView[];
-  [key: string]: unknown;
+  actions: string[];
 }
 
 export interface IssueActionResult {
@@ -53,7 +96,6 @@ export function executeIssueAction(issueId: string, action: WorkflowAction, inpu
     body: JSON.stringify(buildActionBody(action, input)),
   });
 }
-
 
 /** Raise a dispute against the current resolution. */
 export function raiseIssueDispute(issueId: string, note: string) {
