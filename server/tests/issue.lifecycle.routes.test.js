@@ -304,6 +304,7 @@ describe("workflow read and public detail", () => {
 
     const outsider = await app.request("GET", `/api/v1/issues/${issue._id}/workflow`, { token: w.other.token });
     assert.equal(outsider.status, 200);
+    assert.equal(outsider.headers["cache-control"], "private, no-store");
     assert.equal(outsider.json.data.state, "unassigned");
     assert.deepEqual(outsider.json.data.events, []);
 
