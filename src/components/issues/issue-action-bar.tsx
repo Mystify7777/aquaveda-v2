@@ -369,7 +369,7 @@ export function IssueActionBar({
   // Context lines. The offer line requires the server to list `remediation.accept`. The "why no actions"
   // hint needs a settled read (never an adopted mutation result, whose Issue data may still be refreshing).
   const offerLine = workflow && actions.includes("remediation.accept") ? pendingOfferText(workflow.pending) : null;
-  const disputeVisible = Boolean(workflow) && (
+  const disputeVisible = workflow !== null && (
     workflow.actions.some((action) => action === "resolution.dispute.raise" || action === "resolution.dispute.dismiss") ||
     (workflow.disputes?.length ?? 0) > 0
   );
