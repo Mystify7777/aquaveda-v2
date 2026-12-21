@@ -65,7 +65,19 @@ for (const vp of VIEWPORTS) {
       await page.goto("about:blank");
       await page.goto(`${issueUrl}#discussion-heading`);
       await expect(page.getByRole("heading", { level: 1, name: fixtures.issueTitle })).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2, name: "Discussion" })).toBeInViewport();
+      const heading = page.getByRole("heading", { level: 2, name: "Discussion" });
+      try {
+        await expect(heading).toBeInViewport();
+      } catch (error) {
+        // The page streams and scroll is timing-sensitive: report where the heading actually is.
+        const where = await page.evaluate(() => ({
+          scrollY: Math.round(window.scrollY),
+          headingTop: Math.round(document.getElementById("discussion-heading")?.getBoundingClientRect().top ?? NaN),
+          viewportHeight: window.innerHeight,
+          documentHeight: document.documentElement.scrollHeight,
+        }));
+        throw new Error(`${(error as Error).message}\nscroll diagnostics: ${JSON.stringify(where)}`);
+      }
     });
   });
 }

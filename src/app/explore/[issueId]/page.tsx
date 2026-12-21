@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { DiscussionComposer } from "@/components/comments/discussion-actions";
 import { IssueDetail } from "@/components/issues/issue-detail";
+import { ScrollToHash } from "@/components/layout/scroll-to-hash";
 import { LoadError, loadErrorMessage } from "@/components/ui/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
@@ -66,6 +67,8 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
     <Shell wide>
       <IssueDetail issue={issue}>
         <section aria-labelledby="discussion-heading" className="space-y-4 border-t pt-6">
+          {/* The page streams: apply a shared link's fragment once the content is actually laid out. */}
+          <ScrollToHash />
           <h2 id="discussion-heading" className="font-display scroll-mt-20 text-xl font-semibold">
             Discussion
           </h2>

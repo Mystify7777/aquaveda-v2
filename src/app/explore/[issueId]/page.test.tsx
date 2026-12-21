@@ -18,6 +18,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/issues/issue-map-loader", () => ({
   IssueMapLoader: ({ label }: { label: string }) => <div role="region" aria-label={label} />,
 }));
+vi.mock("@/components/layout/scroll-to-hash", () => ({ ScrollToHash: () => <span data-testid="scroll-to-hash" /> }));
+
 // `suspendThread` models the async Server Component still streaming: the boundary must show its fallback.
 let suspendThread = false;
 vi.mock("@/components/comments/comment-thread", async () => {
@@ -96,6 +98,8 @@ describe("/explore/[issueId]", () => {
     expect(follows(screen.getByRole("region", { name: "Timeline" }), heading)).toBe(true);
     expect(follows(screen.getByTestId("thread"), screen.getByTestId("composer"))).toBe(true);
     expect(document.getElementById("discussion-heading")).toBe(heading); // deep link target
+    // the page streams, so a shared #fragment is re-applied once this content is laid out
+    expect(main.contains(screen.getByTestId("scroll-to-hash"))).toBe(true);
   });
 
   it("wide shell for the detail (max-w-6xl); error states keep the narrow reading width", async () => {
