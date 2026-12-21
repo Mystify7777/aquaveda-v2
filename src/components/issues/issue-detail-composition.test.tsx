@@ -15,7 +15,9 @@ vi.mock("@/components/issues/issue-recommendations", () => ({
   IssueRecommendations: () => <div data-testid="issue-recommendations" />,
 }));
 vi.mock("@/components/issues/issue-action-bar", () => ({
-  IssueActionBar: () => <div data-testid="issue-action-bar" />,
+  IssueActionBar: ({ nextAction, updatedAt }: { nextAction?: string | null; updatedAt?: string }) => (
+    <div data-testid="issue-action-bar" data-next-action={nextAction ?? ""} data-updated-at={updatedAt ?? ""} />
+  ),
 }));
 
 /** True iff `a` precedes `b` in document order. */
@@ -199,5 +201,14 @@ describe("IssueDetail responsive composition (#330)", () => {
   it("renders without children (the page owns Discussion)", () => {
     render(<IssueDetail issue={makeIssueDetail()} />);
     expect(screen.queryByRole("heading", { level: 2, name: "Discussion" })).not.toBeInTheDocument();
+  });
+});
+
+describe("IssueDetail → IssueActionBar props (#331)", () => {
+  it("passes the Issue's public nextAction and updatedAt, nothing viewer-specific", () => {
+    render(<IssueDetail issue={makeIssueDetail({ nextAction: "awaiting_verification", status: "resolved", updatedAt: "2026-03-09T10:00:00.000Z" })} />);
+    const bar = screen.getByTestId("issue-action-bar");
+    expect(bar).toHaveAttribute("data-next-action", "awaiting_verification");
+    expect(bar).toHaveAttribute("data-updated-at", "2026-03-09T10:00:00.000Z");
   });
 });

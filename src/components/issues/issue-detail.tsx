@@ -51,7 +51,7 @@ export function IssueDetail({ issue, children }: { issue: IssueDetailData; child
       </div>
       <div data-slot="issue-rail" className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-2 lg:self-start">
         <IssueProgress issue={issue} />
-        <IssueActionBar issueId={issue._id} />
+        <IssueActionBar issueId={issue._id} nextAction={issue.nextAction} updatedAt={issue.updatedAt} />
       </div>
       <div data-slot="issue-main" className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-2">
         <IssueReportBody issue={issue} />

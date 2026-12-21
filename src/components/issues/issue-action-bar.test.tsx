@@ -11,7 +11,7 @@ vi.mock("@/lib/api/issue-workflow", () => ({
 }));
 
 import { ApiError, type ApiErrorKind } from "@/lib/api/client";
-import { executeIssueAction, getIssueWorkflow } from "@/lib/api/issue-workflow";
+import { executeIssueAction, getIssueWorkflow, type IssueActionResult, type IssueWorkflow } from "@/lib/api/issue-workflow";
 import { searchUsersForExpert } from "@/lib/api/identity";
 import { ACTION_SPECS, WORKFLOW_ACTIONS } from "@/lib/issues/issue-actions";
 import { IssueActionBar } from "./issue-action-bar";
@@ -23,7 +23,7 @@ const searchUsers = vi.mocked(searchUsersForExpert);
 function apiError(kind: ApiErrorKind, status: number, code: string) {
   return new ApiError("RAW BACKEND TEXT", kind, status || undefined, code || undefined);
 }
-const wf = (...actions: string[]) => ({ actions });
+const wf = (...actions: string[]): IssueWorkflow => ({ state: "unassigned", assignee: null, pending: null, events: [], actions });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -197,7 +197,7 @@ describe("IssueActionBar — mutation", () => {
 
   it("no-input action submits directly and blocks duplicates", async () => {
     getWf.mockResolvedValue(wf("remediation.accept"));
-    let resolve!: (v: { issue: unknown; workflow: { actions: string[] } }) => void;
+    let resolve!: (v: IssueActionResult) => void;
     exec.mockReturnValue(new Promise((r) => (resolve = r)));
     render(<IssueActionBar issueId="i1" />);
     const user = userEvent.setup();
