@@ -9,7 +9,9 @@ import { IssueReportBody } from "@/components/issues/issue-report-body";
 import { T0, makeIssueDetail, reportedEntry } from "@/test-utils/issue-detail";
 
 vi.mock("@/components/issues/issue-map-loader", () => ({
-  IssueMapLoader: ({ label }: { label: string }) => <div role="region" aria-label={label} />,
+  IssueMapLoader: ({ label, heightClassName }: { label: string; heightClassName?: string }) => (
+    <div role="region" aria-label={label} data-height-class={heightClassName} />
+  ),
 }));
 vi.mock("@/components/issues/issue-recommendations", () => ({
   IssueRecommendations: () => <div data-testid="issue-recommendations" />,
@@ -210,5 +212,21 @@ describe("IssueDetail → IssueActionBar props (#331)", () => {
     const bar = screen.getByTestId("issue-action-bar");
     expect(bar).toHaveAttribute("data-next-action", "awaiting_verification");
     expect(bar).toHaveAttribute("data-updated-at", "2026-03-09T10:00:00.000Z");
+  });
+});
+
+describe("IssueLocation map size (#334)", () => {
+  it("compact below sm (h-48), larger from sm up (h-64); the map region is still labeled and mounted", () => {
+    render(<IssueLocation issue={makeIssueDetail()} />);
+    const map = screen.getByRole("region", { name: "Map showing this issue's location" });
+    expect(map).toHaveAttribute("data-height-class", "h-48 sm:h-64");
+  });
+
+  it("same sizing without usable coordinates (map region always mounted)", () => {
+    render(<IssueLocation issue={makeIssueDetail({ location: { type: "Point", coordinates: [999, 0] } })} />);
+    expect(screen.getByRole("region", { name: "Map showing this issue's location" })).toHaveAttribute(
+      "data-height-class",
+      "h-48 sm:h-64",
+    );
   });
 });

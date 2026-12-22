@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import IssuePage from "@/app/explore/[issueId]/page";
 import IssueNotFound from "@/app/explore/[issueId]/not-found";
@@ -100,6 +101,26 @@ describe("/explore/[issueId]", () => {
     expect(document.getElementById("discussion-heading")).toBe(heading); // deep link target
     // the page streams, so a shared #fragment is re-applied once this content is laid out
     expect(main.contains(screen.getByTestId("scroll-to-hash"))).toBe(true);
+  });
+
+  it("Skip to discussion: next focusable after the back link and ahead of all Issue content; targets the existing heading, which can take focus (#334)", async () => {
+    mockGetIssue.mockResolvedValue(ISSUE);
+    const { container } = render(await call());
+    const skip = screen.getByRole("link", { name: "Skip to discussion" });
+    expect(skip).toHaveAttribute("href", "#discussion-heading");
+    const target = document.getElementById("discussion-heading")!;
+    expect(target).toBe(screen.getByRole("heading", { level: 2, name: "Discussion" }));
+    expect(target).toHaveAttribute("tabindex", "-1"); // in-page navigation moves focus with the scroll
+    expect(target.className).toContain("scroll-mt-20"); // and clears the sticky navbar
+    const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(skip, screen.getByRole("heading", { level: 1 }))).toBe(true);
+    expect(follows(skip, target)).toBe(true);
+    expect(container.querySelectorAll("a[href='#discussion-heading']")).toHaveLength(1);
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByRole("link", { name: /All issues/ })).toHaveFocus();
+    await user.tab();
+    expect(skip).toHaveFocus(); // nothing from the report (copy button, map markers, ...) is tabbed before it
   });
 
   it("wide shell for the detail (max-w-6xl); error states keep the narrow reading width", async () => {
