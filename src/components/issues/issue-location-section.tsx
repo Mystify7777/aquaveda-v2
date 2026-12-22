@@ -36,7 +36,7 @@ export function IssueLocation({ issue }: { issue: IssueDetailData }) {
           </dd>
         </dl>
       )}
-      <IssueMapLoader issues={[issue]} label="Map showing this issue's location" heightClassName="h-64" />
+      <IssueMapLoader issues={[issue]} label="Map showing this issue's location" heightClassName="h-48 sm:h-64" />
     </>
   );
 }

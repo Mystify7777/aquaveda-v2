@@ -47,10 +47,34 @@ for (const vp of VIEWPORTS) {
         expect(rail!.y + rail!.height).toBeLessThanOrEqual(main!.y + 1); // state/actions read before the report
       }
 
+      // Compact map below sm (h-48 = 192px), larger from sm (h-64 = 256px); the seeded description is short:
+      // it must not gain a disclosure control.
+      const map = await page.getByRole("region", { name: "Map showing this issue's location" }).boundingBox();
+      expect(Math.round(map!.height)).toBe(vp.width < 640 ? 192 : 256);
+      await expect(page.getByText("Show full description")).toHaveCount(0);
+
       // Discussion is after the trail, in the main column.
       const timeline = await page.getByRole("region", { name: "Timeline" }).boundingBox();
       const discussion = await page.getByRole("heading", { level: 2, name: "Discussion" }).boundingBox();
       expect(discussion!.y).toBeGreaterThan(timeline!.y);
+    });
+
+    test("Skip to discussion: keyboard focus reveals it; Enter moves focus and scroll to the Discussion heading", async ({
+      page,
+    }) => {
+      await page.goto("/explore");
+      await page.getByRole("link", { name: fixtures.issueTitle }).click();
+      await expect(page).toHaveURL(/\/explore\/[0-9a-f]{24}$/);
+      await expect(page.getByRole("heading", { level: 1, name: fixtures.issueTitle })).toBeVisible();
+
+      const skip = page.getByRole("link", { name: "Skip to discussion" });
+      await skip.focus();
+      await expect(skip).toBeFocused();
+      const box = await skip.boundingBox();
+      expect(box!.width).toBeGreaterThan(40); // revealed on focus (not the 1px sr-only box)
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("heading", { level: 2, name: "Discussion" })).toBeInViewport();
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe("discussion-heading");
     });
 
     test("Discussion deep link lands on its heading", async ({ page }) => {
