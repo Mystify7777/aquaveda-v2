@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { createIssue, changeStatus, disposeIssue, getPublicIssueDetail, listPublicIssues, getIssueWorkflowDTO, buildMutationResult } from "../services/issue.service.js";
+import { createIssue, changeStatus, disposeIssue, raiseResolutionDispute, dismissResolutionDispute, getPublicIssueDetail, listPublicIssues, getIssueWorkflowDTO, buildMutationResult } from "../services/issue.service.js";
 import {
   grantRemediation,
   acceptRemediation,
@@ -11,10 +11,11 @@ import {
 } from "../services/remediation.service.js";
 import { toCreatedIssueDTO } from "../services/issue.dto.js";
 import { sendSuccess, sendError, sendValidationError } from "../http/respond.js";
-import { attentionQueueQuerySchema, createIssueSchema, listIssuesQuerySchema, issueDispositionSchema } from "../validation/issue.validation.js";
+import { attentionQueueQuerySchema, createIssueSchema, listIssuesQuerySchema, issueDispositionSchema, issueDisputeIdParamSchema } from "../validation/issue.validation.js";
 import { listAttentionQueue } from "../services/issue-attention.service.js";
 import { getRecommendationsForIssue } from "../services/recommendation.service.js";
 import { grantRemediationSchema, noteBodySchema } from "../validation/remediation.validation.js";
+import { createRateLimiter } from "../middleware/rate-limiter.js";
 
 /**
  * Issue routes.
@@ -40,6 +41,13 @@ import { grantRemediationSchema, noteBodySchema } from "../validation/remediatio
  */
 
 export const issueRouter = Router();
+
+// ADR-0008 §5.2: abuse control for raising public disputes, keyed by trusted client IP.
+const disputeRaiseLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  maxRequests: 5,
+  keyPrefix: "issue:dispute:raise:",
+});
 
 issueRouter.get("/", async (req, res) => {
   const parsed = listIssuesQuerySchema.safeParse(req.query ?? {});
@@ -86,7 +94,10 @@ issueRouter.get("/:issueId/recommendations", async (req, res) => {
 
 issueRouter.get("/:issueId/workflow", async (req, res) => {
   try {
-    sendSuccess(res, await getIssueWorkflowDTO(req.actorContext, req.params.issueId), "Issue workflow retrieved");
+    const workflow = await getIssueWorkflowDTO(req.actorContext, req.params.issueId);
+    // Viewer-specific remediation and dispute data must never enter a shared cache.
+    res.set("Cache-Control", "private, no-store");
+    sendSuccess(res, workflow, "Issue workflow retrieved");
   } catch (err) {
     sendError(res, err);
   }
@@ -120,8 +131,8 @@ issueRouter.post("/", async (req, res) => {
  * domain-service call; its post-write document becomes the viewer-specific
  * mutation DTO. No raw-document fallback: a mapping failure is a 500.
  */
-function action(path, schema, message, perform, status = 200) {
-  issueRouter.post(path, async (req, res) => {
+function action(path, schema, message, perform, status = 200, middleware = []) {
+  issueRouter.post(path, ...middleware, async (req, res) => {
     const parsed = schema.safeParse(req.body ?? {});
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
@@ -155,6 +166,40 @@ action("/:issueId/start", noteBodySchema, "Remediation started", transition("in_
 action("/:issueId/resolve", noteBodySchema, "Issue resolved", transition("resolved", "in_progress"));
 action("/:issueId/verify", noteBodySchema, "Resolution verified", transition("verified", "resolved"));
 action("/:issueId/fail-verification", noteBodySchema, "Verification failed; remediation continues", transition("in_progress", "resolved"));
+
+// Resolution disputes (ADR-0008 §5). The raise route is rate-limited by client IP.
+action(
+  "/:issueId/disputes",
+  noteBodySchema,
+  "Resolution dispute raised",
+  raiseResolutionDispute,
+  201,
+  [disputeRaiseLimiter],
+);
+
+issueRouter.post("/:issueId/disputes/:disputeId/dismiss", async (req, res) => {
+  const params = issueDisputeIdParamSchema.safeParse({ disputeId: req.params.disputeId });
+  if (!params.success) {
+    sendValidationError(res, params.error);
+    return;
+  }
+  const parsed = noteBodySchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    sendValidationError(res, parsed.error);
+    return;
+  }
+  try {
+    const doc = await dismissResolutionDispute(
+      req.actorContext,
+      req.params.issueId,
+      params.data.disputeId,
+      parsed.data,
+    );
+    sendSuccess(res, await buildMutationResult(req.actorContext, doc), "Resolution dispute dismissed");
+  } catch (err) {
+    sendError(res, err);
+  }
+});
 
 // Remediation grant operations (ADR-0007 §2).
 action(

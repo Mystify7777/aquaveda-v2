@@ -7,7 +7,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
 
 import { apiRequest } from "@/lib/api/client";
 import { buildApiUrl } from "@/lib/api/config";
-import { executeIssueAction, getIssueWorkflow } from "@/lib/api/issue-workflow";
+import { dismissIssueDispute, executeIssueAction, getIssueWorkflow, raiseIssueDispute } from "@/lib/api/issue-workflow";
 import { WORKFLOW_ACTIONS, type WorkflowAction } from "@/lib/issues/issue-actions";
 
 const GRANTEE = "507f1f77bcf86cd799439011";
@@ -54,6 +54,25 @@ describe("issue workflow api", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
+    });
+  });
+
+
+  it("raises a resolution dispute through the issue-scoped endpoint", async () => {
+    await raiseIssueDispute("i1", "The repair failed.");
+    expect(apiRequest).toHaveBeenCalledWith(buildApiUrl("/api/v1/issues/i1/disputes"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note: "The repair failed." }),
+    });
+  });
+
+  it("dismisses a specific dispute through the reviewer endpoint", async () => {
+    await dismissIssueDispute("i1", "507f1f77bcf86cd799439013", "Evidence checked.");
+    expect(apiRequest).toHaveBeenCalledWith(buildApiUrl("/api/v1/issues/i1/disputes/507f1f77bcf86cd799439013/dismiss"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note: "Evidence checked." }),
     });
   });
 

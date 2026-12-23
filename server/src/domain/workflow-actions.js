@@ -1,6 +1,7 @@
 import { hasRole } from "./actor.js";
 import { resolverOf } from "./issue-lifecycle.js";
 import { canAssignDisposition } from "./issue-disposition.js";
+import { canDismissDispute, canRaiseDispute } from "./issue-dispute.js";
 import {
   GRANT_OPERATION_STATUSES,
   deriveResponsibilityState,
@@ -23,7 +24,7 @@ import {
  * notes: for example `remediation.grant` is available to an EXPERT while no
  * grant exists, and which grantee is chosen (including the self-grant policy)
  * is decided when the operation runs. Only the operations that exist today are
- * listed; progress notes and disputes add theirs in their own slices.
+ * listed; each capability must be added here alongside its service and UI slice.
  */
 
 export const WORKFLOW_ACTIONS = Object.freeze([
@@ -38,6 +39,8 @@ export const WORKFLOW_ACTIONS = Object.freeze([
   "remediation.resolve",
   "resolution.verify",
   "resolution.fail",
+  "resolution.dispute.raise",
+  "resolution.dispute.dismiss",
   "disposition.invalid",
   "disposition.duplicate",
   "disposition.withdraw",
@@ -96,6 +99,11 @@ const RULES = {
   // Failed verification is EXPERT-authorized (ADR-0003); it carries no
   // independence rule, exactly as `authorizeTransition` implements it.
   "resolution.fail": (i, a) => i.status === "resolved" && hasRole(a, "EXPERT"),
+
+  // Disputes add a voice, never lifecycle authority. These predicates are
+  // derived from the current resolution cycle and append-only dispute history.
+  "resolution.dispute.raise": (i, a) => canRaiseDispute(i, a),
+  "resolution.dispute.dismiss": (i, a) => canDismissDispute(i, a),
 
   "disposition.invalid": (i, a) => canAssignDisposition(i, a, "invalid"),
   "disposition.duplicate": (i, a) => canAssignDisposition(i, a, "duplicate"),

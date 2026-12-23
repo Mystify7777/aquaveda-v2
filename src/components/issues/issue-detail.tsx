@@ -31,9 +31,10 @@ import { isVerificationFailed } from "@/lib/issues/lifecycle-steps";
  *
  * Everything shown is supplied by the backend DTO; nothing is derived or
  * authorized here. `IssueActionBar` is the only interactive part: a client
- * island rendering exclusively from the viewer-specific `workflow.actions`
- * (ADR-0008 §11). `children` is mounted by the page so its Suspense boundary
- * and `#discussion-heading` anchor stay page-level.
+ * island rendering lifecycle controls exclusively from viewer-specific
+ * `workflow.actions` and dispute controls from the viewer-filtered workflow
+ * projection (ADR-0008 §§5,11). `children` is mounted by the page so its
+ * Suspense boundary and `#discussion-heading` anchor stay page-level.
  */
 export function IssueDetail({ issue, children }: { issue: IssueDetailData; children?: ReactNode }) {
   return (

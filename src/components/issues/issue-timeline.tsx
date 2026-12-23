@@ -3,7 +3,7 @@ import type { IssueActivityEntry } from "@/lib/api/types/issue";
 import { describeActivity } from "@/lib/issues/progress";
 import { isTimelineCollapsed } from "@/lib/issues/timeline";
 
-const KIND_LABEL = { status: "Status", responsibility: "Responsibility" } as const;
+const KIND_LABEL = { status: "Status", responsibility: "Responsibility", dispute: "Resolution review" } as const;
 const ROLE_LABEL: Partial<Record<string, string>> = { EXPERT: "Expert", ADMIN: "Admin" };
 
 function actorText(actor: IssueActivityEntry["actor"]): string | null {

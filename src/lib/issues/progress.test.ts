@@ -54,7 +54,7 @@ describe("describeActivity", () => {
       kind: "status",
       title: "Open → Acknowledged",
     });
-    const titles: Record<Exclude<IssueActivityType, "report_submitted" | "status_changed">, string> = {
+    const titles: Record<Exclude<IssueActivityType, "report_submitted" | "status_changed" | "resolution_disputed" | "dispute_closed">, string> = {
       responsibility_offered: "Responsibility offered",
       responsibility_accepted: "Responsibility accepted",
       responsibility_declined: "Responsibility offer declined",
@@ -65,6 +65,26 @@ describe("describeActivity", () => {
     for (const [type, title] of Object.entries(titles)) {
       expect(describeActivity(entry({ type: type as IssueActivityType }))).toEqual({ kind: "responsibility", title });
     }
+  });
+
+
+  it("classifies dispute activity separately and labels its close outcome", () => {
+    expect(describeActivity(entry({ type: "resolution_disputed" }))).toEqual({
+      kind: "dispute",
+      title: "Resolution disputed",
+    });
+    expect(describeActivity(entry({ type: "dispute_closed", outcome: "dismissed" }))).toEqual({
+      kind: "dispute",
+      title: "Dispute dismissed",
+    });
+    expect(describeActivity(entry({ type: "dispute_closed", outcome: "upheld" }))).toEqual({
+      kind: "dispute",
+      title: "Dispute upheld",
+    });
+    expect(describeActivity(entry({ type: "dispute_closed", outcome: "closed_verified" }))).toEqual({
+      kind: "dispute",
+      title: "Dispute closed after verification",
+    });
   });
 
   it("a status change with an incomplete transition still reads honestly", () => {

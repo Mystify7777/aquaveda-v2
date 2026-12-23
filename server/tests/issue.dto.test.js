@@ -22,7 +22,7 @@ import { DomainError, DomainErrorCode } from "../src/services/errors.js";
  * compatibility, and the failure `reason` allowlist. No database.
  */
 
-const FORBIDDEN = ["remediation", "remediationHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
+const FORBIDDEN = ["remediation", "remediationHistory", "disputeHistory", "grantId", "grantedBy", "selfGrant", "expertCount", "threshold", "__v"];
 
 function keysDeep(value, out = new Set()) {
   if (Array.isArray(value)) value.forEach((v) => keysDeep(v, out));
@@ -48,6 +48,7 @@ const EXPERT = "a00000000000000000000002";
 const EXPERT2 = "a00000000000000000000003";
 const GRANTEE = "a00000000000000000000004";
 const GRANT = "b00000000000000000000001";
+const DISPUTANT = "f00000000000000000000001";
 const t = (n) => new Date(Date.UTC(2026, 0, 1, 0, n));
 
 const actors = new Map([
@@ -55,6 +56,7 @@ const actors = new Map([
   [EXPERT, { name: "Ed", role: "EXPERT" }],
   [EXPERT2, { name: "Eve", role: "EXPERT" }],
   [GRANTEE, { name: "Gus", role: "USER" }],
+  [DISPUTANT, { name: "Dara", role: "USER" }],
 ]);
 
 function plainIssue(overrides = {}) {
@@ -140,6 +142,29 @@ describe("public Issue DTOs: explicit allowlist and redaction", () => {
     assert.deepEqual(acc.activity.map((e) => e.type), [
       "report_submitted", "status_changed", "responsibility_offered", "responsibility_accepted",
     ]);
+  });
+
+
+  it("public detail exposes only the disputed boolean and outcome activity, never private dispute content", () => {
+    const p = plainIssue({
+      status: "resolved",
+      statusHistory: [
+        ...plainIssue().statusHistory,
+        { fromStatus: "acknowledged", toStatus: "in_progress", actor: GRANTEE, timestamp: t(3) },
+        { fromStatus: "in_progress", toStatus: "resolved", actor: GRANTEE, timestamp: t(4), note: "Resolved." },
+      ],
+      disputeHistory: [
+        { type: "raised", disputeId: "f10000000000000000000001", resolutionRef: 3, actor: DISPUTANT, timestamp: t(5), note: "Private challenge reason." },
+      ],
+    });
+    const dto = detail(p);
+    assert.equal(dto.resolutionDisputed, true);
+    assert.ok(dto.activity.some((entry) => entry.type === "resolution_disputed"));
+    assertNoPrivateKeys(dto);
+    const serialized = JSON.stringify(dto);
+    for (const secret of ["disputeHistory", "disputeId", "f10000000000000000000001", DISPUTANT, "Private challenge reason."]) {
+      assert.ok(!serialized.includes(secret), `public Issue detail must not contain ${secret}`);
+    }
   });
 
   it("mutation DTO omits activity", () => {
@@ -278,6 +303,9 @@ describe("failure envelope `reason` allowlist", () => {
       "APPEAL_ALREADY_OPEN",
       "APPEAL_LIMIT_REACHED",
       "APPEAL_NOT_OPEN",
+      "DISPUTE_ALREADY_OPEN",
+      "DISPUTE_CAP_REACHED",
+      "DISPUTE_RESOLVER_CANNOT_RAISE",
       "GRANT_ALREADY_ACCEPTED",
       "GRANT_EXISTS",
       "GRANT_NOT_ACCEPTED",

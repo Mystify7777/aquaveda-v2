@@ -4,8 +4,8 @@
  * PURE: no I/O. Inputs are plain Issue objects (e.g. `doc.toObject()`) plus an
  * `actorsById` lookup (Map or plain object of id -> { name, role }) supplied
  * by the caller, because this module cannot read the database. Every
- * function returns NEW plain objects; raw `remediationHistory` / `remediation`
- * are never returned as-is.
+ * function returns NEW plain objects; raw `remediationHistory`, `remediation`,
+ * and `disputeHistory` are never returned as-is.
  *
  * Two independent access rules govern workflow data (ADR-0007 §7):
  *   - role-based: the viewer's CURRENT role is EXPERT or ADMIN;
@@ -16,8 +16,10 @@
  */
 
 import { evaluateWorkflowActions } from "./workflow-actions.js";
+import { visibleDisputes } from "./issue-dispute.js";
 
 const WORKFLOW_ROLES = new Set(["EXPERT", "ADMIN"]);
+const CLOSING_DISPUTE_TYPES = new Set(["dismissed", "upheld", "closed_verified"]);
 
 /**
  * Explicit field allowlists for raw remediation events. A view is BUILT from
@@ -73,14 +75,14 @@ const LOG_TYPE = Object.freeze({
 
 /**
  * Public activity log: one entry per successful Issue-document mutation
- * (status transitions and responsibility changes), derived from the two
- * histories, so it can never disagree with them.
+ * (status transitions, responsibility changes and disputes), derived from
+ * the append-only histories, so it can never disagree with them.
  *
  * Redaction (ADR-0007 §8): no grantee identity before acceptance, no notes on
  * responsibility events, no `grantId`, no self-grant/policy metadata.
- * Ordering: timestamp, then source (statusHistory before remediationHistory),
- * then index. Equal-timestamp order is a presentation tie-break, NOT a
- * guarantee of causal order.
+ * Ordering: timestamp, then source (statusHistory, remediationHistory,
+ * disputeHistory), then index. Equal-timestamp order is a presentation
+ * tie-break, NOT a guarantee of causal order.
  *
  * @returns {Array<{ id: string, type: string, timestamp: Date, actor: object|null, note: string|null,
  *   fromStatus?: string|null, toStatus?: string }>}
@@ -115,6 +117,21 @@ export function projectPublicActivityLog(issue, actorsById) {
         // Only acceptance names a person (the assignee becomes public then).
         actor: e.type === "accepted" ? lookupActor(actorsById, e.grantee) : null,
         note: null,
+      },
+    });
+  });
+
+  (issue.disputeHistory ?? []).forEach((event, index) => {
+    if (event.type !== "raised" && !CLOSING_DISPUTE_TYPES.has(event.type)) return;
+    entries.push({
+      sort: [event.timestamp, 2, index],
+      entry: {
+        id: `d:${index}`,
+        type: event.type === "raised" ? "resolution_disputed" : "dispute_closed",
+        timestamp: event.timestamp,
+        actor: null,
+        note: null,
+        ...(event.type === "raised" ? {} : { outcome: event.type }),
       },
     });
   });
@@ -198,6 +215,7 @@ export function projectWorkflowView(issue, viewer, actorsById) {
         }
       : null,
     events: visibleRemediationEvents(issue, viewer),
+    disputes: visibleDisputes(issue, viewer, actorsById),
     // What THIS viewer may do now (ADR-0008 section 11): computed by the shared
     // capability evaluator from the same facts the services enforce.
     actions: evaluateWorkflowActions(issue, viewer),

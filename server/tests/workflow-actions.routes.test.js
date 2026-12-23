@@ -63,9 +63,9 @@ describe("GET /:id/workflow carries the viewer's actions", () => {
 
   it("resolved: an independent EXPERT may verify or fail; ordinary viewers get nothing", async () => {
     const issue = await resolvedIssue(w);
-    assert.deepEqual(await actionsOf(issue._id, w.expert1), ["resolution.verify", "resolution.fail"]);
+    assert.deepEqual(await actionsOf(issue._id, w.expert1), ["resolution.verify", "resolution.fail", "resolution.dispute.raise"]);
     assert.deepEqual(await actionsOf(issue._id, w.grantee), []);
-    assert.deepEqual(await actionsOf(issue._id, w.other), []);
+    assert.deepEqual(await actionsOf(issue._id, w.other), ["resolution.dispute.raise"]);
   });
 
   it("anonymous callers still get 401 (no actions without an actor)", async () => {

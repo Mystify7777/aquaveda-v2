@@ -39,7 +39,7 @@ beforeEach(async () => {
 const post = (id, path, token, body = {}) => app.request("POST", `/api/v1/issues/${id}${path}`, { token, body });
 const ENVELOPE = ["data", "message", "success"];
 const MUTATION_KEYS = ["issue", "workflow"];
-const WORKFLOW_KEYS = ["actions", "assignee", "events", "pending", "state"];
+const WORKFLOW_KEYS = ["actions", "assignee", "disputes", "events", "pending", "state"];
 
 function assertMutationShape(res) {
   assert.deepEqual(Object.keys(res.json).sort(), ENVELOPE);
@@ -304,6 +304,7 @@ describe("workflow read and public detail", () => {
 
     const outsider = await app.request("GET", `/api/v1/issues/${issue._id}/workflow`, { token: w.other.token });
     assert.equal(outsider.status, 200);
+    assert.equal(outsider.headers["cache-control"], "private, no-store");
     assert.equal(outsider.json.data.state, "unassigned");
     assert.deepEqual(outsider.json.data.events, []);
 

@@ -532,6 +532,7 @@ check("8b. Issue has exactly the expected top-level fields", () => {
     "statusHistory",
     "remediation", // ADR-0007: current grant (private workflow state)
     "remediationHistory", // ADR-0007: append-only responsibility events (private)
+    "disputeHistory", // ADR-0008: append-only resolution-dispute events (private)
     "disposition", // ADR-0013: terminal triage outcome
     "dispositionHistory", // ADR-0013: append-only disposition audit history
     "dispositionGuard", // internal transaction write-lock token; never public
@@ -612,14 +613,16 @@ check("8b-5. Issue JSON serialization strips private remediation state but keeps
     statusHistory: [{ fromStatus: null, toStatus: "open", actor: id, timestamp: new Date(), note: "public note" }],
     remediation: { grantId: id, actor: id, grantedBy: id, grantedAt: new Date() },
     remediationHistory: [{ type: "granted", grantId: id, actor: id, grantee: id, timestamp: new Date(), note: "private" }],
+    disputeHistory: [{ type: "raised", disputeId: id, resolutionRef: 0, actor: id, timestamp: new Date(), note: "private dispute" }],
   });
   const json = JSON.parse(JSON.stringify(doc));
   assert.equal("remediation" in json, false);
   assert.equal("remediationHistory" in json, false);
+  assert.equal("disputeHistory" in json, false);
   assert.equal(json.statusHistory[0].note, "public note");
-  // internal access and toObject() are unaffected
-  assert.ok(doc.remediation && doc.remediationHistory.length === 1);
-  assert.ok("remediation" in doc.toObject());
+  // Internal access and toObject() are unaffected.
+  assert.ok(doc.remediation && doc.remediationHistory.length === 1 && doc.disputeHistory.length === 1);
+  assert.ok("remediation" in doc.toObject() && "disputeHistory" in doc.toObject());
 });
 
 check("8c. Knowledge includes the ADR-0016 publication and working-revision fields", () => {

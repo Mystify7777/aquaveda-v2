@@ -31,6 +31,7 @@
             "note": "Please take this one."
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.accept",
           "remediation.decline"
@@ -47,6 +48,7 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": []
       }
     },
@@ -60,6 +62,7 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": []
       }
     },
@@ -93,6 +96,7 @@
             "note": "Please take this one."
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.withdraw"
         ]
@@ -129,6 +133,7 @@
             "timestamp": "2026-03-08T10:00:00.000Z"
           }
         ],
+        "disputes": [],
         "actions": [
           "remediation.release",
           "remediation.resolve"
@@ -152,6 +157,7 @@
         },
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": []
       }
     },
@@ -165,6 +171,7 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": []
       }
     },
@@ -178,6 +185,7 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": [
           "remediation.grant"
         ]
@@ -193,6 +201,7 @@
         "assignee": null,
         "pending": null,
         "events": [],
+        "disputes": [],
         "actions": []
       }
     }

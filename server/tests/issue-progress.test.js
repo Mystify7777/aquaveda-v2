@@ -130,11 +130,45 @@ describe("deriveWaitingSince", () => {
 });
 
 describe("deriveResolutionDisputed / deriveProgress", () => {
-  it("is false for every Issue until disputes exist (ADR-0008 slice 6/7)", () => {
-    for (const status of ["open", "acknowledged", "in_progress", "resolved", "verified"]) {
-      assert.equal(deriveResolutionDisputed({ status }), false);
-    }
+  it("is true only while the current resolution cycle has an open dispute", () => {
+    const resolved = {
+      status: "resolved",
+      statusHistory: [
+        { fromStatus: null, toStatus: "open", actor: "r" },
+        { fromStatus: "open", toStatus: "acknowledged", actor: "e" },
+        { fromStatus: "acknowledged", toStatus: "in_progress", actor: "g" },
+        { fromStatus: "in_progress", toStatus: "resolved", actor: "g" },
+      ],
+      disputeHistory: [
+        { type: "raised", disputeId: "d1", resolutionRef: 3, actor: "u", timestamp: T(4), note: "reason" },
+      ],
+    };
+    assert.equal(deriveResolutionDisputed(resolved), true);
+    assert.equal(deriveResolutionDisputed({ ...resolved, status: "verified" }), false);
+    assert.equal(deriveResolutionDisputed({
+      ...resolved,
+      disputeHistory: [...resolved.disputeHistory, { type: "closed_verified", disputeId: "d1", resolutionRef: 3, actor: "e", timestamp: T(5) }],
+    }), false);
     assert.equal(typeof deriveResolutionDisputed({}), "boolean");
+  });
+
+  it("does not carry an earlier cycle's dispute into a later resolution", () => {
+    const issue = {
+      status: "resolved",
+      statusHistory: [
+        { fromStatus: null, toStatus: "open", actor: "r" },
+        { fromStatus: "open", toStatus: "acknowledged", actor: "e" },
+        { fromStatus: "acknowledged", toStatus: "in_progress", actor: "g" },
+        { fromStatus: "in_progress", toStatus: "resolved", actor: "g" },
+        { fromStatus: "resolved", toStatus: "in_progress", actor: "e" },
+        { fromStatus: "in_progress", toStatus: "resolved", actor: "g" },
+      ],
+      disputeHistory: [
+        { type: "raised", disputeId: "d1", resolutionRef: 3, actor: "u", timestamp: T(4), note: "reason" },
+        { type: "upheld", disputeId: "d1", resolutionRef: 3, actor: "e", timestamp: T(5) },
+      ],
+    };
+    assert.equal(deriveResolutionDisputed(issue), false);
   });
 
   it("deriveProgress returns exactly the three contract fields", () => {

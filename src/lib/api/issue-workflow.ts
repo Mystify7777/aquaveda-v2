@@ -49,11 +49,27 @@ export type WorkflowEvent =
   | { type: RemediationEventType; actor: string | null; grantee: string | null; timestamp: string; note?: string }
   | { type: "withdrawn" | "revoked"; performerRole: "EXPERT" | "ADMIN"; timestamp: string };
 
+export type IssueDisputeOutcome = "dismissed" | "upheld" | "closed_verified";
+
+export interface IssueDisputeView {
+  /** Present only to a current EXPERT/ADMIN who is not the resolver. */
+  disputeId?: string;
+  resolutionRef: number;
+  raisedAt: string;
+  reason: string;
+  outcome: IssueDisputeOutcome | null;
+  closedAt: string | null;
+  dismissalNote?: string;
+  /** Never present to the resolver. */
+  raisedBy?: PublicActor | null;
+}
+
 export interface IssueWorkflow {
   state: ResponsibilityState;
   assignee: WorkflowAssignee | null;
   pending: WorkflowPending | null;
   events: WorkflowEvent[];
+  disputes: IssueDisputeView[];
   actions: string[];
 }
 
@@ -79,4 +95,25 @@ export function executeIssueAction(issueId: string, action: WorkflowAction, inpu
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(buildActionBody(action, input)),
   });
+}
+
+/** Raise a dispute against the current resolution. */
+export function raiseIssueDispute(issueId: string, note: string) {
+  return apiRequest<IssueActionResult>(issueUrl(issueId, "disputes"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note }),
+  });
+}
+
+/** Dismiss one dispute; only the server-provided reviewer projection contains its id. */
+export function dismissIssueDispute(issueId: string, disputeId: string, note: string) {
+  return apiRequest<IssueActionResult>(
+    issueUrl(issueId, `disputes/${encodeURIComponent(disputeId)}/dismiss`),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    },
+  );
 }

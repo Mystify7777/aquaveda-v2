@@ -111,6 +111,7 @@ function toActivityEntryDTO(e) {
     note: e.note ?? null,
     ...(e.fromStatus !== undefined ? { fromStatus: e.fromStatus } : {}),
     ...(e.toStatus !== undefined ? { toStatus: e.toStatus } : {}),
+    ...(e.outcome !== undefined ? { outcome: e.outcome } : {}),
   };
 }
 
@@ -164,6 +165,16 @@ export function toWorkflowDTO(view) {
         }
       : null,
     events: (view.events ?? []).map(toWorkflowEventDTO),
+    disputes: (view.disputes ?? []).map((d) => ({
+      resolutionRef: d.resolutionRef,
+      raisedAt: d.raisedAt,
+      ...(d.disputeId !== undefined ? { disputeId: String(d.disputeId) } : {}),
+      reason: d.reason,
+      outcome: d.outcome,
+      closedAt: d.closedAt,
+      ...(d.dismissalNote !== undefined ? { dismissalNote: d.dismissalNote } : {}),
+      ...(d.raisedBy ? { raisedBy: ACTOR_FIELDS(d.raisedBy) } : {}),
+    })),
     // The viewer's permitted operations, produced by the shared evaluator
     // (`domain/workflow-actions.js`). The DTO only TRANSPORTS them: a vocabulary
     // violation is the evaluator's bug and is caught by its tests, not hidden
